@@ -1,0 +1,36 @@
+import { z } from "zod";
+
+const schema = z.object({
+  DATABASE_URL: z.string().min(1),
+  NEXT_PUBLIC_SUPABASE_URL: z.url(),
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1),
+  NEXT_PUBLIC_APP_URL: z.url().default("http://localhost:3000"),
+  PAYSTACK_SECRET_KEY: z.string().startsWith("sk_test_", {
+    message: "PaySplit only runs against Paystack test mode (sk_test_...)",
+  }),
+  DOJAH_APP_ID: z.string().min(1),
+  DOJAH_SECRET_KEY: z.string().min(1),
+  DOJAH_BASE_URL: z.url().default("https://sandbox.dojah.io"),
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().default("PaySplit <onboarding@resend.dev>"),
+  CRON_SECRET: z.string().min(16),
+  /** Shows the "simulate salary pay-in" tool. It still goes through the signed webhook path. */
+  ALLOW_SIMULATED_PAYIN: z.enum(["true", "false"]).default("false"),
+});
+
+export type Env = z.infer<typeof schema>;
+
+let cached: Env | undefined;
+
+/** Validated on first use, so a missing secret fails loudly instead of half-working. */
+export function env(): Env {
+  if (!cached) {
+    const parsed = schema.safeParse(process.env);
+    if (!parsed.success) {
+      const problems = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+      throw new Error(`Invalid environment configuration: ${problems}`);
+    }
+    cached = parsed.data;
+  }
+  return cached;
+}
