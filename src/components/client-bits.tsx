@@ -1,19 +1,26 @@
 "use client";
 
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { CopyIcon } from "./icons";
 
-export function CopyButton({ value, label }: { value: string; label: string }) {
+export function CopyButton({ value, label, iconOnly = false }: { value: string; label: string; iconOnly?: boolean }) {
   const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    await navigator.clipboard.writeText(value);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  if (iconOnly) {
+    return (
+      <button type="button" onClick={copy} aria-label={copied ? "Copied" : label} title={copied ? "Copied" : label} className="cursor-pointer rounded p-1 text-ink hover:bg-panel">
+        <CopyIcon size={16} />
+        <span aria-live="polite" className="sr-only">{copied ? "Copied" : ""}</span>
+      </button>
+    );
+  }
   return (
-    <button
-      type="button"
-      className="btn btn-secondary btn-sm"
-      onClick={async () => {
-        await navigator.clipboard.writeText(value);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-      }}
-    >
+    <button type="button" className="btn btn-secondary btn-sm" onClick={copy}>
       <span aria-live="polite">{copied ? "Copied" : label}</span>
     </button>
   );
@@ -38,4 +45,21 @@ export function Reveal({ masked, value }: { masked: string; value: string }) {
       </button>
     </span>
   );
+}
+
+/** Escape closes a URL-driven dialog by going to its close link. */
+export function CloseOnEscape({ href }: { href: string }) {
+  const router = useRouter();
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") router.push(href, { scroll: false });
+    };
+    window.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+    };
+  }, [href, router]);
+  return null;
 }

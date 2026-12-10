@@ -6,6 +6,16 @@ import { requireUser } from "./session";
 import { log, UserError } from "./support";
 
 /**
+ * Where to go after a create action, from the form's optional `returnTo`
+ * field. Only paths on this site are accepted; "{id}" becomes the new record's id.
+ */
+export function returnPath(formData: FormData, fallback: string, id?: string): string {
+  const requested = formData.get("returnTo");
+  if (typeof requested !== "string" || !requested.startsWith("/") || requested.startsWith("//") || requested.includes("\\")) return fallback;
+  return id ? requested.replaceAll("{id}", id) : requested;
+}
+
+/**
  * Shared shell for server actions: authenticate, validate the form with a
  * schema, run, and turn failures into something the form can show. Unexpected
  * errors are logged and never leak details to the client.

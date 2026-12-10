@@ -22,7 +22,7 @@ export function LinkedRule({ rule, createHref }: { rule: SplitRule | null; creat
             </div>
             <StatusBadge status={rule.status} />
           </div>
-          <Link className="btn btn-secondary btn-sm mt-3" href={`/split/rules/${rule.id}`}>Reconfigure rule</Link>
+          <Link className="btn btn-secondary btn-sm mt-3" href={`/split?rule=${rule.id}`}>Reconfigure rule</Link>
         </>
       ) : (
         <>

@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, ilike, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { todayInLagos } from "@/lib/dates";
 import { db } from "./db";
 import {
@@ -110,6 +110,8 @@ export type TransactionFilters = {
   walletId?: string;
   beneficiaryId?: string;
   executionId?: string;
+  /** Only rows that touch a wallet, or only rows that touch a beneficiary. */
+  scope?: "wallets" | "beneficiaries";
   search?: string;
   from?: Date;
   /** Exclusive upper bound. */
@@ -125,6 +127,7 @@ function transactionWhere(userId: string, f: TransactionFilters): SQL {
     f.walletId ? eq(transactions.walletId, f.walletId) : undefined,
     f.beneficiaryId ? eq(transactions.beneficiaryId, f.beneficiaryId) : undefined,
     f.executionId ? eq(transactions.executionId, f.executionId) : undefined,
+    f.scope === "wallets" ? isNotNull(transactions.walletId) : f.scope === "beneficiaries" ? isNotNull(transactions.beneficiaryId) : undefined,
     f.from && gte(transactions.createdAt, f.from),
     f.to && lt(transactions.createdAt, f.to),
     search ? or(ilike(transactions.description, `%${search}%`), ilike(transactions.reference, `%${search}%`), ilike(transactions.destinationLabel, `%${search}%`)) : undefined,
@@ -169,6 +172,60 @@ export async function getNotifications(userId: string, limit = 50) {
 export async function getUnreadCount(userId: string) {
   const [row] = await db().select({ total: count() }).from(notifications).where(and(eq(notifications.userId, userId), isNull(notifications.readAt)));
   return row.total;
+}
+
+/** Category of every wallet and beneficiary the user ever had, by id, for labelling history rows. */
+export async function getCategoryMap(userId: string): Promise<Record<string, string>> {
+  const [w, b] = await Promise.all([
+    db().select({ id: wallets.id, category: wallets.category }).from(wallets).where(eq(wallets.userId, userId)),
+    db().select({ id: beneficiaries.id, category: beneficiaries.category }).from(beneficiaries).where(eq(beneficiaries.userId, userId)),
+  ]);
+  return Object.fromEntries([...w, ...b].map((row) => [row.id, row.category]));
+}
+
+/** Money moved to each destination this calendar month (Lagos), successful only, by wallet or beneficiary id. */
+export async function getAllocatedThisMonth(userId: string): Promise<Record<string, number>> {
+  const today = todayInLagos();
+  const monthStart = new Date(Date.UTC(today.year, today.month - 1, 1, -1));
+  const rows = await db()
+    .select({ walletId: transactions.walletId, beneficiaryId: transactions.beneficiaryId, total: sql<number>`coalesce(sum(${transactions.amountMinor}), 0)`.mapWith(Number) })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.userId, userId),
+        eq(transactions.status, "success"),
+        inArray(transactions.type, ["wallet_allocation", "beneficiary_transfer"]),
+        gte(transactions.createdAt, monthStart),
+      ),
+    )
+    .groupBy(transactions.walletId, transactions.beneficiaryId);
+  return Object.fromEntries(rows.map((r) => [r.walletId ?? r.beneficiaryId ?? "", r.total]));
+}
+
+export type MonthFlow ={ month: string; salaryMinor: number; toWalletsMinor: number; toBeneficiariesMinor: number };
+
+/**
+ * Successful money movements per calendar month in Lagos, oldest first, for
+ * the last `months` months including this one. Months with no activity are zero.
+ */
+export async function getMonthlyFlow(userId: string, months = 9): Promise<MonthFlow[]> {
+  const today = todayInLagos();
+  const keys = Array.from({ length: months }, (_, i) => {
+    const d = new Date(Date.UTC(today.year, today.month - 1 - (months - 1 - i), 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+  });
+  const [firstYear, firstMonth] = keys[0].split("-").map(Number);
+  const start = new Date(Date.UTC(firstYear, firstMonth - 1, 1, -1)); // Lagos midnight
+  const sumOf = (type: TransactionType) => sql<number>`coalesce(sum(case when ${transactions.type} = ${type} then ${transactions.amountMinor} else 0 end), 0)`.mapWith(Number);
+  const monthKey = sql<string>`to_char(${transactions.createdAt} at time zone 'Africa/Lagos', 'YYYY-MM')`;
+
+  const rows = await db()
+    .select({ month: monthKey, salaryMinor: sumOf("salary_in"), toWalletsMinor: sumOf("wallet_allocation"), toBeneficiariesMinor: sumOf("beneficiary_transfer") })
+    .from(transactions)
+    .where(and(eq(transactions.userId, userId), eq(transactions.status, "success"), gte(transactions.createdAt, start)))
+    .groupBy(monthKey);
+
+  return keys.map((month) => rows.find((r) => r.month === month) ?? { month, salaryMinor: 0, toWalletsMinor: 0, toBeneficiariesMinor: 0 });
 }
 
 export async function getDashboard(userId: string) {

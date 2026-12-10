@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { describeRule } from "@/components/rule-summary";
-import { PageHeader, Stat, StatusBadge } from "@/components/ui";
+import { PageHeader, Panel, Section, Sheet, Stat, StatusBadge } from "@/components/ui";
 import { formatDateTime } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { getExecution } from "@/server/queries";
@@ -26,18 +26,21 @@ export default async function ExecutionPage({ params }: PageProps<"/split/execut
     <>
       <PageHeader
         title={`Split of ${formatMoney(execution.salaryMinor)}`}
+        crumbs={[["Dashboard", "/dashboard"], ["Split Rules", "/split"], ["Split details"]]}
         description={`${execution.trigger === "auto" ? "Ran automatically" : "Run manually"} on ${formatDateTime(execution.createdAt)} · Reference ${execution.reference}`}
         actions={<StatusBadge status={execution.status} />}
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <Panel>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Salary used" value={formatMoney(execution.salaryMinor)} />
         <Stat label="To wallets" value={formatMoney(sum("wallet"))} />
         <Stat label="To beneficiaries" value={formatMoney(sum("beneficiary"))} hint={pending > 0 ? `${formatMoney(pending)} more awaiting confirmation` : undefined} />
         <Stat label="Remaining salary" value={formatMoney(execution.salaryMinor - sum("wallet") - sum("beneficiary") - pending)} hint="Stays in your salary account" />
       </div>
 
-      <div className="card mt-6 overflow-x-auto p-2">
+      <Section title="Outcome of each rule">
+      <Sheet className="overflow-x-auto">
         <table className="table">
           <caption className="sr-only">Outcome of each rule</caption>
           <thead>
@@ -62,15 +65,16 @@ export default async function ExecutionPage({ params }: PageProps<"/split/execut
                   )}
                   {item.failureReason && item.status !== "success" && <p className="mt-1 text-xs text-muted">{item.failureReason}</p>}
                   {item.transactionId && (
-                    <p className="mt-1 text-xs"><Link className="link" href={`/transactions/${item.transactionId}`}>View transaction</Link></p>
+                    <p className="mt-1 text-xs"><Link className="link" href={`/transactions?view=${item.transactionId}`}>View transaction</Link></p>
                   )}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
-      <p className="mt-4 text-sm"><Link className="link" href="/split">Back to split</Link></p>
+      </Sheet>
+      </Section>
+      </Panel>
     </>
   );
 }

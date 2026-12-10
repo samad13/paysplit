@@ -10,8 +10,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2">
         Skip to content
       </a>
-      <AppNav name={`${user.firstName} ${user.lastName}`.trim() || user.email} unread={unread} />
-      <main id="main" className="mx-auto w-full max-w-5xl px-4 py-8 lg:ml-60 lg:px-10">
+      <AppNav firstName={user.firstName || user.email.split("@")[0]} unread={unread} />
+      <main id="main" className="mx-auto w-full max-w-360 px-4 py-6 sm:px-9 has-data-full-bleed:max-w-none has-data-full-bleed:p-0">
         {children}
       </main>
     </>

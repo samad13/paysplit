@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, startTransition, use, useActionState, useEffect, useId, useRef, type ComponentProps, type ReactNode } from "react";
+import { createContext, startTransition, use, useActionState, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { initialFormState, type FormState } from "@/lib/form";
+import { EyeIcon, EyeOffIcon } from "./icons";
 
 type Action = (prev: FormState, formData: FormData) => Promise<FormState>;
 const FormContext = createContext<{ state: FormState; pending: boolean }>({ state: initialFormState, pending: false });
@@ -104,6 +105,28 @@ export function Field({ label, name, hint, ...input }: FieldShell & ComponentPro
   );
 }
 
+/** A password input with a show/hide eye button. */
+export function PasswordField({ label, name, hint, ...input }: FieldShell & Omit<ComponentProps<"input">, "type">) {
+  const { id, error, describedBy } = useField(name);
+  const [visible, setVisible] = useState(false);
+  return (
+    <FieldFrame id={id} label={label} hint={hint} error={error}>
+      <div className="relative">
+        <input id={id} name={name} type={visible ? "text" : "password"} className="input pr-11" aria-invalid={error ? true : undefined} aria-describedby={describedBy} {...input} />
+        <button
+          type="button"
+          onClick={() => setVisible((v) => !v)}
+          aria-label={visible ? "Hide password" : "Show password"}
+          aria-pressed={visible}
+          className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1.5 text-muted hover:text-ink"
+        >
+          {visible ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
+        </button>
+      </div>
+    </FieldFrame>
+  );
+}
+
 export function SelectField({ label, name, hint, children, ...select }: FieldShell & ComponentProps<"select">) {
   const { id, error, describedBy } = useField(name);
   return (
@@ -115,7 +138,7 @@ export function SelectField({ label, name, hint, children, ...select }: FieldShe
   );
 }
 
-export function SubmitButton({ children, variant = "primary", className = "", ...button }: { variant?: "primary" | "secondary" | "danger" } & ComponentProps<"button">) {
+export function SubmitButton({ children, variant = "primary", className = "", ...button }: { variant?: "primary" | "secondary" | "danger" | "outline" } & ComponentProps<"button">) {
   const { pending } = useFormState();
   return (
     <button type="submit" {...button} className={`btn btn-${variant} ${className}`} disabled={pending || button.disabled} aria-busy={pending}>
@@ -159,6 +182,54 @@ export function ActionButton({
       </SubmitButton>
       <InlineResult />
     </ActionForm>
+  );
+}
+
+/** A row action shown as an icon (the design's table actions). The label is its accessible name. */
+export function IconActionButton({
+  action,
+  fields,
+  label,
+  children,
+  confirm,
+  tone = "default",
+}: {
+  action: Action;
+  fields?: Record<string, string>;
+  label: string;
+  children: ReactNode;
+  confirm?: string;
+  tone?: "default" | "danger";
+}) {
+  return (
+    <ActionForm action={action} className="inline-flex">
+      {Object.entries(fields ?? {}).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
+      <IconSubmit label={label} confirm={confirm} tone={tone}>{children}</IconSubmit>
+    </ActionForm>
+  );
+}
+
+function IconSubmit({ label, confirm, tone, children }: { label: string; confirm?: string; tone: "default" | "danger"; children: ReactNode }) {
+  const { state, pending } = useFormState();
+  return (
+    <>
+      <button
+        type="submit"
+        aria-label={label}
+        title={state.error ?? label}
+        disabled={pending}
+        aria-busy={pending}
+        className={`cursor-pointer rounded p-1 disabled:opacity-50 ${tone === "danger" ? "text-[#e5484d] hover:bg-bad-bg" : "text-ink hover:bg-panel"}`}
+        onClick={(event) => {
+          if (confirm && !window.confirm(confirm)) event.preventDefault();
+        }}
+      >
+        {children}
+      </button>
+      {state.error && <span role="alert" className="max-w-40 self-center text-[11px] leading-tight text-red-700">{state.error}</span>}
+    </>
   );
 }
 

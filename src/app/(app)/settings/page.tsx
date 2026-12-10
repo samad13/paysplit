@@ -1,107 +1,229 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { savePreferences, saveProfile } from "@/app/actions/account";
+import type { ReactNode } from "react";
+import { saveIncome, saveNotifications, saveProfile } from "@/app/actions/account";
 import { signOut, updatePassword } from "@/app/actions/auth";
 import { CopyButton } from "@/components/client-bits";
-import { ActionForm, Field, FormMessage, SelectField, SubmitButton } from "@/components/form";
-import { DetailList, PageHeader, StatusBadge } from "@/components/ui";
-import { SUPPORTED_COUNTRIES } from "@/server/providers";
-import { getCollectionAccount } from "@/server/queries";
+import { WalletTile, walletTint } from "@/components/destinations";
+import { ActionForm, Field, FormMessage, SubmitButton } from "@/components/form";
+import { ChevronRightIcon, ShieldIcon } from "@/components/icons";
+import { IncomeFields } from "@/components/income-fields";
+import { Modal, ModalActions, PageHeader, StatusBadge } from "@/components/ui";
+import { formatMoney } from "@/lib/money";
+import { getCollectionAccount, getWallets } from "@/server/queries";
 import { requireUser } from "@/server/session";
 
-export const metadata: Metadata = { title: "Settings" };
+export const metadata: Metadata = { title: "Profile & Setting" };
 
-export default async function SettingsPage() {
+/** Grey group with a title, holding a white card: the layout of every block on this page. */
+function Group({ title, id, children, className = "" }: { title: string; id: string; children: ReactNode; className?: string }) {
+  return (
+    <section aria-labelledby={id} className={`flex flex-col gap-2.5 rounded-xl bg-panel p-2 ${className}`}>
+      <h2 id={id} className="px-2 pt-2 text-base font-normal">{title}</h2>
+      {children}
+    </section>
+  );
+}
+const Card = ({ children, className = "" }: { children: ReactNode; className?: string }) => <div className={`rounded-md border border-line bg-surface p-3 sm:p-4 ${className}`}>{children}</div>;
+
+/** A switch-styled checkbox. */
+function Toggle({ name, label, defaultChecked, disabled }: { name?: string; label: string; defaultChecked?: boolean; disabled?: boolean }) {
+  return (
+    <label className={`flex items-center justify-between gap-4 py-2 text-sm ${disabled ? "text-muted" : "cursor-pointer"}`}>
+      <span>{label}</span>
+      <span className="relative inline-flex shrink-0">
+        <input type="checkbox" name={name} defaultChecked={defaultChecked} disabled={disabled} className="peer sr-only" />
+        <span className="h-5 w-9 rounded-full bg-[#e4e4e4] transition-colors peer-checked:bg-brand-500 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-500 peer-disabled:opacity-60" />
+        <span className="absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform peer-checked:translate-x-4" />
+      </span>
+    </label>
+  );
+}
+
+export default async function SettingsPage({ searchParams }: PageProps<"/settings">) {
   const user = await requireUser();
-  const account = await getCollectionAccount(user.id);
+  const query = await searchParams;
+  const [account, wallets] = await Promise.all([getCollectionAccount(user.id), getWallets(user.id)]);
   const verified = user.kycStatus === "approved";
+  const fullName = `${user.firstName} ${user.lastName}`.trim() || user.email;
+  const accountId = `PS${user.id.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+  const memberSince = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "Africa/Lagos" }).format(user.createdAt);
+  const localPhone = user.phone?.replace(/^\+234/, "") ?? "";
 
   return (
     <>
-      <PageHeader title="Settings" description="Your profile, salary schedule, notifications and security." />
-      <div className="grid max-w-4xl gap-4 lg:grid-cols-2">
-        <section className="card" aria-labelledby="profile">
-          <h2 id="profile">Profile</h2>
-          <ActionForm action={saveProfile} className="mt-4 space-y-3">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="First name" name="firstName" defaultValue={user.firstName} readOnly={verified} required />
-              <Field label="Last name" name="lastName" defaultValue={user.lastName} readOnly={verified} required />
-            </div>
-            {verified && <p className="hint">Your name matches your verified ID and can no longer be changed here.</p>}
-            <Field label="Email" name="email" defaultValue={user.email} readOnly disabled hint="Your sign-in address." />
-            <SelectField label="Country" name="country" defaultValue={user.country ?? "NG"}>
-              {SUPPORTED_COUNTRIES.map((country) => <option key={country.code} value={country.code}>{country.name}</option>)}
-            </SelectField>
-            <Field label="Phone number" name="phone" type="tel" defaultValue={user.phone ?? ""} autoComplete="tel" required />
-            <FormMessage />
-            <SubmitButton variant="secondary">Save profile</SubmitButton>
-          </ActionForm>
-        </section>
+      <PageHeader title="Profile & Setting" crumbs={[["Dashboard", "/dashboard"], ["Profile & Setting"]]} />
 
-        <div className="space-y-4">
-          <section className="card" aria-labelledby="verification">
-            <div className="flex items-center justify-between">
-              <h2 id="verification">Identity verification</h2>
-              <StatusBadge status={user.kycStatus} />
+      <div className="grid gap-3 rounded-2xl border border-line bg-surface p-2 sm:p-3 lg:grid-cols-[minmax(0,20rem)_1fr]">
+        {/* Left column */}
+        <div className="flex flex-col gap-3">
+          <section aria-label="Your profile" className="rounded-xl bg-linear-to-b from-brand-tint to-panel p-4">
+            <div className="flex items-center gap-3">
+              <span aria-hidden className="flex size-12 items-center justify-center rounded-full border-2 border-white bg-ink text-lg font-medium text-white shadow">
+                {(user.firstName[0] ?? user.email[0]).toUpperCase()}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-xl">{fullName}</p>
+                <StatusBadge status={user.kycStatus} />
+              </div>
             </div>
-            <p className="mt-2 text-sm text-muted">{verified ? "You can receive salary and send money." : "Verify your identity to receive salary and send money."}</p>
-            <Link className="btn btn-secondary btn-sm mt-3" href="/verification">{verified ? "View details" : "Continue verification"}</Link>
+            <dl className="mt-5 space-y-2 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-muted">Account ID:</dt>
+                <dd className="flex items-center gap-1.5">{accountId} <CopyButton value={accountId} label="Copy account ID" iconOnly /></dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-muted">Member since:</dt>
+                <dd>{memberSince}</dd>
+              </div>
+            </dl>
+            <Link className="btn btn-outline mt-4 h-11 w-full" href="/verification">
+              <ShieldIcon size={16} /> {verified ? "View verification" : "Complete verification"}
+            </Link>
           </section>
 
-          <section className="card" aria-labelledby="salary-account">
-            <h2 id="salary-account">Salary account</h2>
-            {account?.status === "active" ? (
-              <>
-                <DetailList items={[["Account number", account.accountNumber], ["Bank", account.bankName], ["Account name", account.accountName]]} />
-                <div className="mt-2"><CopyButton value={`${account.accountName}\n${account.accountNumber}\n${account.bankName}`} label="Copy details" /></div>
-              </>
+          <Group title="Account Details" id="account-details">
+            <Card>
+              {account?.status === "active" && account.accountNumber ? (
+                <>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-[11px] text-muted">Account Number:</p>
+                      <p className="mt-1 text-[26px] leading-9 tabular-nums">{account.accountNumber}</p>
+                    </div>
+                    <CopyButton value={`${account.accountName}\n${account.accountNumber}\n${account.bankName}`} label="Copy account details" iconOnly />
+                  </div>
+                  <dl className="mt-3 space-y-3 text-sm">
+                    <div><dt className="text-[11px] text-muted">Account Name:</dt><dd className="font-medium">{account.accountName}</dd></div>
+                    <div><dt className="text-[11px] text-muted">Bank Name:</dt><dd className="font-medium">{account.bankName}</dd></div>
+                  </dl>
+                </>
+              ) : (
+                <p className="text-sm text-muted">{verified ? "Your salary account is being set up. Check your dashboard." : "Your dedicated salary account appears here after identity verification."}</p>
+              )}
+            </Card>
+          </Group>
+
+          <Group title="Wallets" id="wallets">
+            {wallets.length === 0 ? (
+              <Card><p className="text-sm text-muted">No wallets yet. <Link className="link" href="/wallets?new=1">Create one</Link></p></Card>
             ) : (
-              <p className="mt-2 text-sm text-muted">{verified ? "Your account is being set up. Check your dashboard." : "Available after identity verification."}</p>
+              <ul className="flex flex-col gap-1.5">
+                {wallets.map((wallet) => (
+                  <li key={wallet.id}>
+                    <Link href={`/wallets/${wallet.id}`} className="flex items-center gap-2.5 rounded-md p-2.5 hover:brightness-[0.98]" style={walletTint(wallet.accentColor)}>
+                      <WalletTile accent={wallet.accentColor} category={wallet.category} size={30} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">{wallet.name}</span>
+                        <span className="block text-[11px] text-muted">{wallet.category}</span>
+                      </span>
+                      <span className="text-sm tabular-nums">{formatMoney(wallet.balanceMinor, { trim: true })}</span>
+                      <ChevronRightIcon size={16} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             )}
-          </section>
+          </Group>
+
+          <Group title="Here to help" id="help">
+            <Card className="space-y-3 text-sm">
+              <p className="text-xs text-muted">Download everything we hold about you, or sign out of this device.</p>
+              <div className="flex flex-wrap gap-2">
+                <a className="btn btn-secondary btn-sm" href="/api/export">Download my data</a>
+                <form action={signOut}>
+                  <button className="btn btn-secondary btn-sm">Sign out</button>
+                </form>
+              </div>
+            </Card>
+          </Group>
         </div>
 
-        <section className="card" aria-labelledby="preferences">
-          <h2 id="preferences">Salary day and notifications</h2>
-          <ActionForm action={savePreferences} className="mt-4 space-y-3">
-            <Field
-              label="Expected salary day of the month"
-              name="salaryDay"
-              type="number"
-              min={1}
-              max={31}
-              defaultValue={user.salaryDay ?? ""}
-              required
-              hint="1 to 31. In shorter months the last day is used. This is only an estimate for reminders; it never triggers a split."
-            />
-            <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" name="notifyEmail" defaultChecked={user.notifyEmail} className="mt-0.5 size-4" />
-              <span>
-                Email me about salary received, completed splits, receipts and reminders.
-                <span className="block text-xs text-muted">Security alerts, verification results and failed-transfer alerts are always sent.</span>
-              </span>
-            </label>
-            <FormMessage />
-            <SubmitButton variant="secondary">Save preferences</SubmitButton>
-          </ActionForm>
-        </section>
+        {/* Right column */}
+        <div className="flex flex-col gap-3 rounded-xl border border-line bg-panel/40 p-2">
+          <Group title="Personal details" id="personal">
+            <Card>
+              <ActionForm action={saveProfile} className="space-y-4">
+                <input type="hidden" name="country" value={user.country ?? "NG"} />
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="First name" name="firstName" defaultValue={user.firstName} readOnly={verified} required autoComplete="given-name" />
+                  <Field label="Last name" name="lastName" defaultValue={user.lastName} readOnly={verified} required autoComplete="family-name" />
+                  <Field label="Email address" name="email" defaultValue={user.email} readOnly disabled />
+                  <div>
+                    <label htmlFor="phone" className="label">Phone Number</label>
+                    <div className="mt-1.5 flex min-h-12 items-stretch overflow-hidden rounded-sm border border-line focus-within:border-brand-500">
+                      <span className="flex items-center border-r border-line px-3 text-sm">+234</span>
+                      <input id="phone" name="phone" type="tel" defaultValue={localPhone} autoComplete="tel-national" placeholder="801 234 5678" required className="w-full min-w-0 px-3 text-sm outline-none" />
+                    </div>
+                  </div>
+                </div>
+                {verified && <p className="hint">Your name matches your verified ID and can no longer be changed here.</p>}
+                <div className="flex flex-wrap items-center justify-end gap-3">
+                  <FormMessage />
+                  <SubmitButton variant="outline" className="h-10">Save details</SubmitButton>
+                </div>
+              </ActionForm>
+            </Card>
+          </Group>
 
-        <section className="card" aria-labelledby="security">
-          <h2 id="security">Security</h2>
-          <ActionForm action={updatePassword} className="mt-4 space-y-3" resetOnSuccess>
+          <Group title="Salary Income Source" id="income">
+            <Card>
+              <ActionForm action={saveIncome} className="space-y-4">
+                <IncomeFields employer={user.employer} expectedSalaryMinor={user.expectedSalaryMinor} salaryDay={user.salaryDay} />
+                <p className="hint">Used for reminders and to plan your rules. Splits always use the salary that actually arrives.</p>
+                <div className="flex flex-wrap items-center justify-end gap-3">
+                  <FormMessage />
+                  <SubmitButton variant="outline" className="h-10">Save income</SubmitButton>
+                </div>
+              </ActionForm>
+            </Card>
+          </Group>
+
+          <Group title="Notifications" id="notifications">
+            <Card>
+              <p className="mb-2 inline-flex rounded-sm bg-panel p-0.5 text-xs">
+                <span className="rounded-[10px] bg-brand-50 px-2.5 py-1.5 text-brand-600">Email Notifications</span>
+              </p>
+              <ActionForm action={saveNotifications}>
+                <div className="divide-y divide-line">
+                  <Toggle name="notifyEmail" label="Salary received, completed splits, receipts and reminders" defaultChecked={user.notifyEmail} />
+                  <Toggle label="Security alerts (always on)" defaultChecked disabled />
+                  <Toggle label="Verification results (always on)" defaultChecked disabled />
+                  <Toggle label="Failed transfer alerts (always on)" defaultChecked disabled />
+                </div>
+                <div className="mt-2 flex flex-wrap items-center justify-end gap-3">
+                  <FormMessage />
+                  <SubmitButton variant="outline" className="h-10">Save notifications</SubmitButton>
+                </div>
+              </ActionForm>
+            </Card>
+          </Group>
+
+          <Group title="Security" id="security">
+            <Card className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm">Password</p>
+                <p className="text-xs text-muted">Use at least 8 characters with upper and lower case and a number.</p>
+              </div>
+              <Link className="btn btn-outline h-10 text-sm" href="/settings?password=1" scroll={false}>Change password</Link>
+            </Card>
+          </Group>
+        </div>
+      </div>
+
+      {query.password === "1" && (
+        <Modal title="Change password" closeHref="/settings" size="sm">
+          <ActionForm action={updatePassword} className="space-y-4" resetOnSuccess>
             <Field label="New password" name="password" type="password" autoComplete="new-password" required hint="At least 8 characters, with an uppercase letter, a lowercase letter and a number." />
             <Field label="Confirm new password" name="confirmPassword" type="password" autoComplete="new-password" required />
             <FormMessage />
-            <SubmitButton variant="secondary">Change password</SubmitButton>
+            <ModalActions>
+              <Link href="/settings" scroll={false} className="btn btn-secondary">Close</Link>
+              <SubmitButton>Change password</SubmitButton>
+            </ModalActions>
           </ActionForm>
-          <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-line pt-4">
-            <form action={signOut}>
-              <button className="btn btn-secondary btn-sm">Sign out</button>
-            </form>
-            <a className="btn btn-secondary btn-sm" href="/api/export">Download my data (JSON)</a>
-          </div>
-        </section>
-      </div>
+        </Modal>
+      )}
     </>
   );
 }

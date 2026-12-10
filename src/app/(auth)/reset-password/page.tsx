@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { updatePassword } from "@/app/actions/auth";
-import { ActionForm, Field, FormMessage, SubmitButton } from "@/components/form";
+import { ActionForm, FormMessage, PasswordField, SubmitButton } from "@/components/form";
 import { requireUser } from "@/server/session";
 
 export const metadata: Metadata = { title: "Choose a new password" };
@@ -10,15 +10,16 @@ export default async function ResetPasswordPage() {
   await requireUser(); // the emailed link signs the user in before landing here
   return (
     <>
-      <h1>Choose a new password</h1>
-      <ActionForm action={updatePassword} className="mt-5 space-y-3" resetOnSuccess>
-        <Field label="New password" name="password" type="password" autoComplete="new-password" required hint="At least 8 characters, with an uppercase letter, a lowercase letter and a number." />
-        <Field label="Confirm new password" name="confirmPassword" type="password" autoComplete="new-password" required />
+      <h1 className="text-center text-lg font-medium">Choose a new password</h1>
+      <p className="mt-1 mb-6 text-center text-xs text-muted">You&apos;ll use it the next time you sign in.</p>
+      <ActionForm action={updatePassword} className="space-y-1" resetOnSuccess>
+        <PasswordField label="New password" name="password" autoComplete="new-password" required hint="8+ characters with upper and lower case letters and a number." />
+        <PasswordField label="Confirm new password" name="confirmPassword" autoComplete="new-password" required />
         <FormMessage />
-        <SubmitButton className="w-full">Update password</SubmitButton>
+        <SubmitButton className="mt-3 h-12 w-full">Update password</SubmitButton>
       </ActionForm>
-      <p className="mt-5 text-sm">
-        <Link className="link" href="/dashboard">Continue to your dashboard</Link>
+      <p className="mt-5 text-center text-xs text-muted">
+        <Link className="text-brand-600 hover:underline" href="/dashboard">Continue to your dashboard</Link>
       </p>
     </>
   );

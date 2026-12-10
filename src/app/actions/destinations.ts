@@ -4,10 +4,10 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { BENEFICIARY_CATEGORIES, WALLET_CATEGORIES } from "@/lib/constants";
+import { BENEFICIARY_CATEGORIES, WALLET_ACCENTS, WALLET_CATEGORIES } from "@/lib/constants";
 import type { FormState } from "@/lib/form";
 import { CURRENCY, MAX_AMOUNT_MINOR, parseAmountToMinor } from "@/lib/money";
-import { runAction } from "@/server/action";
+import { returnPath, runAction } from "@/server/action";
 import { listBanks } from "@/server/banks";
 import { db } from "@/server/db";
 import { beneficiaries, splitRules, transactions, wallets } from "@/server/db/schema";
@@ -39,17 +39,21 @@ const walletFields = {
   category: z.enum(WALLET_CATEGORIES, "Choose a category"),
   target: optionalAmount,
   description: optionalText(200),
+  accentColor: z.enum(Object.keys(WALLET_ACCENTS) as [keyof typeof WALLET_ACCENTS]).default("blue"),
+  /** The "No Targeted Amount" box: clears any target. */
+  noTarget: z.literal("on").optional(),
 };
+const targetOf = (input: { target: number | null; noTarget?: "on" }) => (input.noTarget ? null : input.target);
 
 export async function createWallet(_prev: FormState, formData: FormData): Promise<FormState> {
   return runAction(formData, z.object({ ...walletFields, intent }), async (user, input) => {
     const [wallet] = await db()
       .insert(wallets)
-      .values({ userId: user.id, name: input.name, category: input.category, targetMinor: input.target, description: input.description })
+      .values({ userId: user.id, name: input.name, category: input.category, targetMinor: targetOf(input), description: input.description, accentColor: input.accentColor })
       .returning({ id: wallets.id });
     await audit(db(), { userId: user.id, action: "wallet.created", entityId: wallet.id });
     revalidatePath("/", "layout");
-    redirect(input.intent === "save_rule" ? `/split/rules/new?wallet=${wallet.id}` : `/wallets/${wallet.id}`);
+    redirect(input.intent === "save_rule" ? `/split?rule=new&wallet=${wallet.id}` : returnPath(formData, `/wallets/${wallet.id}`, wallet.id));
   });
 }
 
@@ -57,11 +61,13 @@ export async function updateWallet(_prev: FormState, formData: FormData): Promis
   return runAction(formData, z.object({ id, ...walletFields }), async (user, input) => {
     const [updated] = await db()
       .update(wallets)
-      .set({ name: input.name, category: input.category, targetMinor: input.target, description: input.description })
+      .set({ name: input.name, category: input.category, targetMinor: targetOf(input), description: input.description, accentColor: input.accentColor })
       .where(and(eq(wallets.id, input.id), eq(wallets.userId, user.id), isNull(wallets.archivedAt)))
       .returning({ id: wallets.id });
     if (!updated) throw new UserError("Wallet not found.");
     revalidatePath("/", "layout");
+    const next = returnPath(formData, "");
+    if (next) redirect(next);
     return { ok: true, message: "Wallet updated." };
   });
 }
@@ -177,7 +183,7 @@ export async function createBeneficiary(_prev: FormState, formData: FormData): P
       .returning({ id: beneficiaries.id });
     await audit(db(), { userId: user.id, action: "beneficiary.created", entityId: beneficiary.id });
     revalidatePath("/", "layout");
-    redirect(input.intent === "save_rule" ? `/split/rules/new?beneficiary=${beneficiary.id}` : `/beneficiaries/${beneficiary.id}`);
+    redirect(input.intent === "save_rule" ? `/split?rule=new&beneficiary=${beneficiary.id}` : returnPath(formData, `/beneficiaries/${beneficiary.id}`, beneficiary.id));
   });
 }
 
@@ -197,6 +203,8 @@ export async function updateBeneficiary(_prev: FormState, formData: FormData): P
       .returning({ id: beneficiaries.id });
     if (!updated) throw new UserError("Beneficiary not found.");
     revalidatePath("/", "layout");
+    const next = returnPath(formData, "");
+    if (next) redirect(next);
     return { ok: true, message: "Beneficiary updated." };
   });
 }

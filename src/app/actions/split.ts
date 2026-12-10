@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { FormState } from "@/lib/form";
 import { BPS_SCALE, MAX_AMOUNT_MINOR, parseAmountToMinor, parsePercentToBps } from "@/lib/money";
-import { runAction } from "@/server/action";
+import { returnPath, runAction } from "@/server/action";
 import { db } from "@/server/db";
 import { beneficiaries, splitRules, wallets } from "@/server/db/schema";
 import { simulatePayIn } from "@/server/payins";
@@ -80,7 +80,7 @@ export async function saveRule(_prev: FormState, formData: FormData): Promise<Fo
     }
     await audit(db(), { userId: user.id, action: input.id ? "rule.updated" : "rule.created", entityId: ruleId, metadata: { method: input.method, value, priority: input.priority, status } });
     revalidatePath("/", "layout");
-    redirect(input.intent === "activate" && !verified ? "/split?notice=draft" : "/split");
+    redirect(input.intent === "activate" && !verified ? "/split?notice=draft" : returnPath(formData, "/split"));
   });
 }
 

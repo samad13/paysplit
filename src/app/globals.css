@@ -1,56 +1,117 @@
 @import "tailwindcss";
 
 /*
- * Design tokens. Every colour, radius and font in the app comes from here,
- * so matching the Figma file is a change to this block, not to the pages.
+ * Design tokens, taken from the Figma "Style Guide / Design system" page and
+ * the variables used on the web screens. Every colour, radius and font in the
+ * app comes from here, so pages use names (brand-500, ink, line), not hex.
  */
 @theme {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-arimo), ui-sans-serif, system-ui, sans-serif;
 
-  --color-brand-50: #ecf7f3;
-  --color-brand-100: #d3ede4;
-  --color-brand-500: #14866d;
-  --color-brand-600: #0f6b57;
-  --color-brand-700: #0b5d4b;
-  --color-brand-900: #083c31;
+  /* Primary Color (Blue 850 → 50). brand-500 is the Figma "Primary 500". */
+  --color-brand-50: #ebf6fe;
+  --color-brand-100: #d6edfd;
+  --color-brand-150: #c2e5fc;
+  --color-brand-200: #addcfb;
+  --color-brand-300: #85caf9;
+  --color-brand-400: #5cb9f7;
+  --color-brand-500: #33a7f5;
+  --color-brand-600: #2986c4;
+  --color-brand-700: #1f6493;
+  --color-brand-800: #144362;
+  --color-brand-900: #0f324a;
+  /* Light tint used by metric cards and chart bars. */
+  --color-brand-tint: #eaf6ff;
 
-  --color-ink: #0f172a;
-  --color-muted: #5b6577;
-  --color-line: #e3e7ee;
+  /* Gray (850 → 50). */
+  --color-gray-50: #f5f5f5;
+  --color-gray-100: #ebebeb;
+  --color-gray-150: #e1e1e1;
+  --color-gray-200: #d7d7d7;
+  --color-gray-300: #c2c2c2;
+  --color-gray-400: #aeaeae;
+  --color-gray-500: #9a9a9a;
+  --color-gray-600: #7c7c7c;
+  --color-gray-700: #5f5f5f;
+  --color-gray-800: #414141;
+  --color-gray-850: #323232;
+
+  /* Accents. */
+  --color-accent-red: #ff383c;
+  --color-accent-green: #34c759;
+  --color-accent-orange: #ff9538;
+  --color-positive: #11b01e;
+  --color-negative: #e65d48;
+
+  /* Status badges (Color Tokens / Interaction + Background). */
+  --color-good: #589e67;
+  --color-good-bg: #eef5f0;
+  --color-bad: #af4b4b;
+  --color-bad-bg: #f7eded;
+
+  /* Text and surfaces. */
+  --color-ink: #171918; /* text/charcoal */
+  --color-ink-strong: #131927; /* text-primary-black */
+  --color-muted: #555653;
+  --color-line: #e4e4e4;
   --color-surface: #ffffff;
-  --color-canvas: #f6f7f9;
+  --color-panel: #f9f9f9;
+  --color-canvas: #fbfdff;
 
-  --radius-card: 0.875rem;
+  /* Spacing System radii. */
+  --radius-sm: 12px;
+  --radius-md: 20px;
+  --radius-xl: 24px;
+  --radius-2xl: 32px;
+  --radius-card: 20px;
+
+  /* Text Font styles (Inter). */
+  --text-h1: 48px;
+  --text-h1--line-height: 58px;
+  --text-h1--font-weight: 600;
+  --text-h5: 24px;
+  --text-h5--line-height: 28px;
+  --text-h5--font-weight: 600;
+  --text-body: 16px;
+  --text-body--line-height: 24px;
 }
 
 @layer base {
   body {
-    @apply bg-canvas text-ink;
+    @apply overflow-x-clip bg-canvas text-ink;
   }
   /* A visible focus ring everywhere, for keyboard users. */
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-brand-600;
   }
   h1 {
-    @apply text-2xl font-semibold tracking-tight;
+    @apply text-xl font-normal;
   }
   h2 {
-    @apply text-base font-semibold;
+    @apply text-base font-medium;
   }
 }
 
 @layer components {
   .card {
-    @apply rounded-(--radius-card) border border-line bg-surface p-5;
+    @apply rounded-md border border-line bg-surface p-5;
   }
   .btn {
-    @apply inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-transparent px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-sm border border-transparent px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed;
   }
+  /* Figma buttons: Primary 500 fill; "Inactive" is Primary 50 with blue text. */
   .btn-primary {
-    @apply bg-brand-700 text-white hover:bg-brand-900;
+    @apply bg-brand-500 text-white hover:bg-brand-600 disabled:bg-brand-50 disabled:text-brand-500;
   }
   .btn-secondary {
-    @apply border-line bg-surface text-ink hover:bg-canvas;
+    @apply border-line bg-surface text-ink hover:bg-panel disabled:opacity-60;
+  }
+  .btn-outline {
+    @apply border-brand-500 bg-transparent text-brand-500 hover:bg-brand-50 disabled:opacity-60;
+  }
+  .btn-lg {
+    @apply min-h-14 px-5;
   }
   .btn-danger {
     @apply border-red-200 bg-surface text-red-700 hover:bg-red-50;
@@ -59,28 +120,36 @@
     @apply min-h-8 px-3 text-xs;
   }
   .input {
-    @apply block min-h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink placeholder:text-muted/70 aria-invalid:border-red-500;
+    @apply block min-h-12 w-full rounded-sm border border-line bg-surface px-4 text-sm text-ink placeholder:text-gray-500 read-only:bg-panel focus:border-brand-500 focus:outline-none aria-invalid:border-red-500 disabled:bg-panel disabled:text-muted;
   }
   .label {
-    @apply mb-1.5 block text-sm font-medium text-ink;
+    @apply mb-1.5 block text-xs font-medium text-ink;
   }
   .hint {
     @apply mt-1 text-xs text-muted;
   }
   .link {
-    @apply font-medium text-brand-700 underline-offset-2 hover:underline;
+    @apply font-medium text-brand-500 underline-offset-2 hover:underline;
   }
   .table {
     @apply w-full text-left text-sm;
   }
   .table th {
-    @apply border-b border-line px-3 py-2.5 text-xs font-medium tracking-wide text-muted uppercase;
+    @apply h-[46px] border-b border-line px-3 text-xs font-normal whitespace-nowrap text-muted;
   }
   .table td {
-    @apply border-b border-line px-3 py-3 align-middle;
+    @apply h-[50px] border-b border-line px-3 py-2 align-middle;
   }
   .table tr:last-child td {
     @apply border-b-0;
+  }
+  .table th:first-child,
+  .table td:first-child {
+    @apply pl-4;
+  }
+  /* Native selects get the design's chevron. */
+  select.input {
+    @apply appearance-none bg-[url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%23171918'%20stroke-width='1.5'%3E%3Cpath%20d='m5%209%207%207%207-7'/%3E%3C/svg%3E")] bg-[position:right_14px_center] bg-no-repeat pr-10;
   }
   .skeleton {
     @apply animate-pulse rounded-lg bg-line/70;

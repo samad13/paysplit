@@ -71,6 +71,9 @@ export const profiles = pgTable("profiles", {
   country: text("country"),
   phone: text("phone"),
   salaryDay: integer("salary_day"),
+  /** Self-declared, for planning and previews only. Splits always use the real pay-in. */
+  employer: text("employer"),
+  expectedSalaryMinor: money("expected_salary_minor"),
   kycStatus: kycStatus("kyc_status").notNull().default("not_started"),
   notifyEmail: boolean("notify_email").notNull().default(true),
   createdAt: createdAt(),
@@ -115,6 +118,8 @@ export const wallets = pgTable(
     category: text("category").notNull(),
     targetMinor: money("target_minor"),
     description: text("description"),
+    /** Card colour on the dashboard and destinations pages. */
+    accentColor: text("accent_color").notNull().default("blue"),
     archivedAt: ts("archived_at"),
     createdAt: createdAt(),
   },

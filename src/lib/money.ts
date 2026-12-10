@@ -30,12 +30,20 @@ export function parsePercentToBps(input: string): number | null {
   return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
 }
 
-export function formatMoney(minor: number): string {
+/** "₦1,250.50". With `trim`, whole-naira amounts drop the kobo: "₦850,000". */
+export function formatMoney(minor: number, { trim = false } = {}): string {
   const sign = minor < 0 ? "-" : "";
   const abs = Math.abs(minor);
   const whole = Math.floor(abs / 100).toLocaleString("en-NG");
   const fraction = String(abs % 100).padStart(2, "0");
-  return `${sign}₦${whole}.${fraction}`;
+  return trim && fraction === "00" ? `${sign}₦${whole}` : `${sign}₦${whole}.${fraction}`;
+}
+
+/** Chart labels only: "₦65K", "-₦1.2M". Never used where exact money matters. */
+export function formatMoneyCompact(minor: number): string {
+  const sign = minor < 0 ? "-" : "";
+  const naira = Math.abs(minor) / 100;
+  return `${sign}₦${new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(naira)}`;
 }
 
 /** Plain decimal for inputs and CSV: 125050 -> "1250.50". */

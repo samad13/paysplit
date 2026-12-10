@@ -2,9 +2,11 @@
 
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { FormState } from "@/lib/form";
-import { runAction } from "@/server/action";
+import { MAX_AMOUNT_MINOR, parseAmountToMinor } from "@/lib/money";
+import { returnPath, runAction } from "@/server/action";
 import { db } from "@/server/db";
 import { notifications, profiles } from "@/server/db/schema";
 import { provisionCollectionAccount, submitKyc } from "@/server/kyc";
@@ -39,18 +41,41 @@ export async function saveProfile(_prev: FormState, formData: FormData): Promise
   });
 }
 
-export async function savePreferences(_prev: FormState, formData: FormData): Promise<FormState> {
+/** Salary income source: who pays, roughly how much, and on which day. Used for reminders and previews only. */
+export async function saveIncome(_prev: FormState, formData: FormData): Promise<FormState> {
   const schema = z.object({
+    employer: z.string().trim().max(80).optional().transform((v) => v || null),
+    expectedSalary: z
+      .string()
+      .optional()
+      .transform((value, ctx) => {
+        if (!value?.trim()) return null;
+        const minor = parseAmountToMinor(value);
+        if (minor === null || minor <= 0 || minor > MAX_AMOUNT_MINOR) {
+          ctx.addIssue({ code: "custom", message: "Enter your monthly salary, e.g. 850000" });
+          return z.NEVER;
+        }
+        return minor;
+      }),
     salaryDay: z.coerce.number().int().min(1, "Choose a day from 1 to 31").max(31, "Choose a day from 1 to 31"),
-    notifyEmail: z.string().optional(),
   });
   return runAction(formData, schema, async (user, input) => {
     await db()
       .update(profiles)
-      .set({ salaryDay: input.salaryDay, notifyEmail: input.notifyEmail === "on" })
+      .set({ employer: input.employer, expectedSalaryMinor: input.expectedSalary, salaryDay: input.salaryDay })
       .where(eq(profiles.id, user.id));
     revalidatePath("/", "layout");
-    return { ok: true, message: "Preferences saved." };
+    const next = returnPath(formData, "");
+    if (next) redirect(next);
+    return { ok: true, message: "Salary details saved." };
+  });
+}
+
+export async function saveNotifications(_prev: FormState, formData: FormData): Promise<FormState> {
+  return runAction(formData, z.object({ notifyEmail: z.string().optional() }), async (user, input) => {
+    await db().update(profiles).set({ notifyEmail: input.notifyEmail === "on" }).where(eq(profiles.id, user.id));
+    revalidatePath("/", "layout");
+    return { ok: true, message: "Notification settings saved." };
   });
 }
 

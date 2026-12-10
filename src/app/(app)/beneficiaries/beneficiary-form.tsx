@@ -1,63 +1,140 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createBeneficiary, lookupAccount } from "@/app/actions/destinations";
-import { ActionForm, Field, FormMessage, SelectField, SubmitButton } from "@/components/form";
+import { ActionForm, Field, FieldError, FormMessage, SelectField, SubmitButton } from "@/components/form";
+import { CheckIcon } from "@/components/icons";
 import { BENEFICIARY_CATEGORIES } from "@/lib/constants";
+import { initialFormState } from "@/lib/form";
 
-type Resolved = { accountName: string; bankCode: string; accountNumber: string };
+type Lookup = { state: "idle" } | { state: "checking" } | { state: "found"; accountName: string } | { state: "error"; message: string };
 
 /**
- * Two steps: look the account up and show whose it is, then save. The server
- * resolves the account again on save, so the name shown here is never trusted.
+ * "Add Recipient/Beneficiary": pick the bank, type the 10-digit number and the
+ * account holder's name appears under it. The server resolves the account
+ * again on save, so the name shown here is never trusted.
  */
-export function BeneficiaryForm({ banks }: { banks: { name: string; code: string }[] }) {
-  const [resolved, setResolved] = useState<Resolved | null>(null);
+export function BeneficiaryForm({
+  banks,
+  returnTo,
+  primaryLabel = "Create Rule",
+  secondaryLabel = "Save",
+  actions,
+}: {
+  banks: { name: string; code: string }[];
+  returnTo?: string;
+  primaryLabel?: string;
+  secondaryLabel?: string;
+  /** Replaces the default Save / Create Rule buttons (the setup checklist uses its own). */
+  actions?: React.ReactNode;
+}) {
+  const [bankCode, setBankCode] = useState("");
+  const [accountNumber, setAccountNumber] = useState("");
+  const [lookup, setLookup] = useState<Lookup>({ state: "idle" });
+  const [name, setName] = useState("");
+  const nameEdited = useRef(false);
+  /** Only the latest lookup may update the form. */
+  const latest = useRef(0);
 
-  if (!resolved) {
-    return (
-      <ActionForm action={lookupAccount} className="space-y-3" onResult={(state) => state.ok && state.data && setResolved(state.data as Resolved)}>
-        <SelectField label="Bank" name="bankCode" defaultValue="" required>
-          <option value="" disabled>Choose a bank</option>
-          {banks.map((bank) => (
-            <option key={bank.code} value={bank.code}>{bank.name}</option>
-          ))}
-        </SelectField>
-        <Field label="Account number" name="accountNumber" inputMode="numeric" maxLength={10} autoComplete="off" required hint="10 digits." />
-        <FormMessage />
-        <SubmitButton>Check account</SubmitButton>
-      </ActionForm>
+  function check(bank: string, number: string) {
+    const request = ++latest.current;
+    if (!bank || !/^\d{10}$/.test(number)) {
+      setLookup({ state: "idle" });
+      return;
+    }
+    setLookup({ state: "checking" });
+    const data = new FormData();
+    data.set("bankCode", bank);
+    data.set("accountNumber", number);
+    lookupAccount(initialFormState, data).then(
+      (result) => {
+        if (request !== latest.current) return;
+        if (result.ok && result.data) {
+          const accountName = (result.data as { accountName: string }).accountName;
+          setLookup({ state: "found", accountName });
+          if (!nameEdited.current) setName(accountName);
+        } else {
+          setLookup({ state: "error", message: result.error ?? result.fieldErrors?.accountNumber ?? "We could not check that account." });
+        }
+      },
+      () => request === latest.current && setLookup({ state: "error", message: "We could not check that account. Please try again." }),
     );
   }
 
-  const bankName = banks.find((bank) => bank.code === resolved.bankCode)?.name;
+  const ready = lookup.state === "found";
+
   return (
-    <ActionForm action={createBeneficiary} className="space-y-3">
-      <div className="rounded-lg border border-brand-100 bg-brand-50 px-3 py-2 text-sm" role="status">
-        <p className="font-semibold text-brand-900">{resolved.accountName}</p>
-        <p className="text-brand-900">
-          {bankName} · {resolved.accountNumber}
-        </p>
-        <button type="button" className="link mt-1 text-xs" onClick={() => setResolved(null)}>
-          Not the right account? Change it
-        </button>
-      </div>
-      <input type="hidden" name="bankCode" value={resolved.bankCode} />
-      <input type="hidden" name="accountNumber" value={resolved.accountNumber} />
-      <Field label="Beneficiary name" name="name" maxLength={60} placeholder="Mum" required hint="What you call them." />
-      <SelectField label="Category" name="category" defaultValue="" required>
-        <option value="" disabled>Choose a category</option>
-        {BENEFICIARY_CATEGORIES.map((category) => (
-          <option key={category}>{category}</option>
+    <ActionForm action={createBeneficiary} className="space-y-4">
+      {returnTo && <input type="hidden" name="returnTo" value={returnTo} />}
+      <SelectField label="Bank Name *" name="bankCode" value={bankCode} onChange={(e) => {
+          setBankCode(e.target.value);
+          check(e.target.value, accountNumber);
+        }} required>
+        <option value="" disabled>e.g Access bank</option>
+        {banks.map((bank) => (
+          <option key={bank.code} value={bank.code}>{bank.name}</option>
         ))}
       </SelectField>
-      <Field label="Narration (optional)" name="narration" maxLength={80} placeholder="Monthly upkeep" hint="Shown on their bank alert." />
-      <FormMessage />
-      <div className="flex flex-col gap-2">
-        <SubmitButton name="intent" value="save_rule">Save and create split rule</SubmitButton>
-        <SubmitButton name="intent" value="save" variant="secondary">Save beneficiary</SubmitButton>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <Field
+            label="Account Number (10 Digits)"
+            name="accountNumber"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={10}
+            placeholder="e.g 1234567890"
+            value={accountNumber}
+            onChange={(e) => {
+              const digits = e.target.value.replace(/\D/g, "");
+              setAccountNumber(digits);
+              check(bankCode, digits);
+            }}
+            required
+          />
+          <p aria-live="polite" className="min-h-5 text-xs">
+            {lookup.state === "checking" && <span className="text-muted">Checking account…</span>}
+            {lookup.state === "found" && (
+              <span className="inline-flex items-center gap-1 font-medium text-[#0f9523]">
+                {lookup.accountName}
+                <span className="flex size-3.5 items-center justify-center rounded-full bg-[#0f9523] text-white"><CheckIcon size={10} /></span>
+              </span>
+            )}
+            {lookup.state === "error" && <span className="text-red-700">{lookup.message}</span>}
+          </p>
+        </div>
+        <SelectField label="Select Category" name="category" defaultValue="" required>
+          <option value="" disabled>Choose a category</option>
+          {BENEFICIARY_CATEGORIES.map((category) => (
+            <option key={category}>{category}</option>
+          ))}
+        </SelectField>
       </div>
-      <p className="hint">Saving a beneficiary does not send any money.</p>
+
+      <Field
+        label="Display Name"
+        name="name"
+        maxLength={60}
+        value={name}
+        onChange={(e) => {
+          nameEdited.current = true;
+          setName(e.target.value);
+        }}
+        placeholder="Filled in from the account, or e.g Mum"
+        required
+      />
+      <Field label="Payment Narration / Reference Note (optional)" name="narration" maxLength={80} placeholder="e.g., payment for rent" hint="Shown on their bank alert." />
+      <FieldError name="bankCode" />
+      <FormMessage />
+
+      {actions ?? (
+        <div className="-mx-5 grid grid-cols-2 gap-3 border-t border-line px-5 pt-5 sm:-mx-6 sm:px-6">
+          <SubmitButton name="intent" value="save" variant="secondary" disabled={!ready} className="h-12">{secondaryLabel}</SubmitButton>
+          <SubmitButton name="intent" value="save_rule" disabled={!ready} className="h-12">{primaryLabel}</SubmitButton>
+        </div>
+      )}
+      <p className="text-center text-[11px] text-muted">Saving a beneficiary does not send any money.</p>
     </ActionForm>
   );
 }

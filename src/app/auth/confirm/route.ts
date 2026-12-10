@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
   const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type") as EmailOtpType | null;
   // Only ever redirect to a path on this site.
-  const requested = searchParams.get("next") ?? "/dashboard";
+  const requested = searchParams.get("next") ?? "/dashboard?welcome=1";
   const next = requested.startsWith("/") && !requested.startsWith("//") ? requested : "/dashboard";
 
   const supabase = await supabaseServer();
