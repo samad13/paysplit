@@ -4,19 +4,14 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { FormState } from "@/lib/form";
+import { passwordSchema } from "@/lib/passwords";
 import { supabaseServer } from "@/lib/supabase";
 import { db } from "@/server/db";
 import { env } from "@/server/env";
 import { notify } from "@/server/notify";
 import { audit, rateLimit, UserError } from "@/server/support";
 
-const password = z
-  .string()
-  .min(8, "Use at least 8 characters")
-  .max(72, "Use at most 72 characters")
-  .regex(/[a-z]/, "Include a lowercase letter")
-  .regex(/[A-Z]/, "Include an uppercase letter")
-  .regex(/\d/, "Include a number");
+const password = passwordSchema;
 const email = z.email("Enter a valid email address").trim().toLowerCase();
 
 async function clientIp() {

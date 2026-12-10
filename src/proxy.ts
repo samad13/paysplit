@@ -1,11 +1,11 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/signup", "/forgot-password", "/auth"];
+const PUBLIC_PATHS = ["/login", "/signup", "/forgot-password", "/auth", "/admin/login", "/admin/forgot-password"];
 
 /**
  * Keeps the Supabase session cookie fresh and bounces signed-out visitors to
- * the login page. This is a convenience only: every page and action checks
+ * the right login page. This is a convenience only: every page and action checks
  * the session again on the server (see server/session.ts).
  */
 export async function proxy(request: NextRequest) {
@@ -27,7 +27,7 @@ export async function proxy(request: NextRequest) {
   const isPublic = pathname === "/" || PUBLIC_PATHS.some((p) => pathname.startsWith(p));
   if (!data.user && !isPublic) {
     const url = request.nextUrl.clone();
-    url.pathname = "/login";
+    url.pathname = pathname === "/admin" || pathname.startsWith("/admin/") ? "/admin/login" : "/login";
     url.search = "";
     return NextResponse.redirect(url);
   }

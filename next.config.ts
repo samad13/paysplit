@@ -10,6 +10,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // forbidden(): a customer session that reaches /admin gets a real 403.
+  experimental: { authInterrupts: true },
   // Every page is per-user and reads the session, so pages render on request.
   turbopack: {
     rules: {

@@ -35,8 +35,8 @@ type RunnableRule = {
   createdAt: Date;
 };
 
-/** Active rules whose destination still exists, in a stable order. */
-async function loadRunnableRules(tx: Db, userId: string): Promise<RunnableRule[]> {
+/** Active rules whose destination still exists, in the order the engine runs them. */
+export async function loadRunnableRules(tx: Db, userId: string): Promise<RunnableRule[]> {
   const rows = await tx
     .select({ rule: splitRules, walletName: wallets.name, walletArchived: wallets.archivedAt, beneficiaryName: beneficiaries.name, beneficiaryArchived: beneficiaries.archivedAt })
     .from(splitRules)

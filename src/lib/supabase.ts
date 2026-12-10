@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 
 /**
@@ -21,4 +22,17 @@ export async function supabaseServer() {
       },
     },
   });
+}
+
+/**
+ * Check a password without touching the current session: a throwaway client
+ * that keeps nothing. Used before a signed-in user changes their password.
+ */
+export async function passwordMatches(email: string, password: string): Promise<boolean> {
+  const client = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  const { data, error } = await client.auth.signInWithPassword({ email, password });
+  if (data.session) await client.auth.signOut({ scope: "local" });
+  return !error && Boolean(data.user);
 }

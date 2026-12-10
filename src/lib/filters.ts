@@ -49,3 +49,31 @@ export function statementPeriod(query: RawQuery) {
   const to = raw.to ?? `${today.year}-${pad(today.month)}-${pad(today.day)}`;
   return { from, to, fromDate: lagosMidnight(from), toDate: lagosMidnight(to, 1) };
 }
+
+const adminSchema = z.object({
+  q: optional(z.string().max(80)),
+  status: optional(z.enum(["all", "verified", "unverified"])),
+  split: optional(z.enum(["split", "unsplit"])),
+  source: optional(z.enum(["admin", "provider"])),
+  tab: optional(z.enum(["transactions", "split", "wallets", "beneficiaries", "profile"])),
+  dest: optional(z.enum(["wallets", "beneficiaries"])),
+  user: optional(z.uuid()),
+  amount: optional(z.string().max(20)),
+  from: optional(day),
+  to: optional(day),
+  page: z.preprocess(blankToUndefined, z.coerce.number().int().min(1).max(10_000).catch(1)),
+});
+
+/** Query-string filters for the admin console. Bad values are ignored, not errors. */
+export function parseAdminQuery(query: RawQuery) {
+  const flat = Object.fromEntries(Object.entries(query).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value]));
+  return adminSchema.parse(flat);
+}
+
+/** A link to the same page with some query parameters changed (undefined removes one). */
+export function withQuery(path: string, current: Record<string, string | number | undefined>, changes: Record<string, string | number | undefined>) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries({ ...current, ...changes })) if (value !== undefined && value !== "") params.set(key, String(value));
+  const search = params.toString();
+  return search ? `${path}?${search}` : path;
+}

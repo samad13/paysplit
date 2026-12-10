@@ -128,17 +128,22 @@ export async function handlePaymentWebhook(rawBody: string, signature: string | 
 }
 
 /**
- * Sandbox helper. Builds the event Paystack sends when a dedicated account is
- * credited, signs it with the real secret, and feeds it through the SAME
- * webhook handler, so signature checking, idempotency and the split all run
- * exactly as they do for a provider-sent event.
+ * Sandbox helper, used only by the admin console's test pay-in. Builds the
+ * event Paystack sends when a dedicated account is credited, signs it with
+ * the real secret, and feeds it through the SAME webhook handler, so signature
+ * checking, idempotency and the split all run exactly as they do for a
+ * provider-sent event.
  */
-export async function simulatePayIn(userId: string, amountMinor: number): Promise<{ payInId: string | null }> {
-  if (env().ALLOW_SIMULATED_PAYIN !== "true") throw new UserError("Simulated pay-ins are disabled.");
+export async function simulatePayIn(
+  userId: string,
+  amountMinor: number,
+  options: { reference?: string; senderName?: string } = {},
+): Promise<{ payInId: string | null; reference: string }> {
+  if (env().ALLOW_SIMULATED_PAYIN !== "true") throw new UserError("Simulated pay-ins are disabled. Set ALLOW_SIMULATED_PAYIN=true.");
   const [account] = await db().select().from(collectionAccounts).where(eq(collectionAccounts.userId, userId));
-  if (!account || account.status !== "active") throw new UserError("You need an active salary account first.");
+  if (!account || account.status !== "active") throw new UserError("This user has no active salary account.");
 
-  const reference = `sim_${newReference("ps")}`;
+  const reference = options.reference ?? `sim_${newReference("ps")}`;
   const rawBody = JSON.stringify({
     event: "charge.success",
     data: {
@@ -150,8 +155,9 @@ export async function simulatePayIn(userId: string, amountMinor: number): Promis
       status: "success",
       paid_at: new Date().toISOString(),
       customer: { customer_code: account.customerCode },
-      authorization: { receiver_bank_account_number: account.accountNumber, sender_name: "Simulated Employer Ltd" },
+      authorization: { receiver_bank_account_number: account.accountNumber, sender_name: options.senderName ?? "Simulated Employer Ltd" },
     },
   });
-  return handlePaymentWebhook(rawBody, paymentProvider().signWebhook(rawBody));
+  const { payInId } = await handlePaymentWebhook(rawBody, paymentProvider().signWebhook(rawBody));
+  return { payInId, reference };
 }

@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { redirect } from "next/navigation";
+import { forbidden, redirect } from "next/navigation";
 import { cache } from "react";
 import { supabaseServer } from "@/lib/supabase";
 import { db } from "./db";
@@ -32,9 +32,25 @@ export const currentUser = cache(async (): Promise<Profile | null> => {
   return created;
 });
 
-/** Every page and action in the signed-in area starts here. */
+/**
+ * Every customer page and action starts here. Admin accounts have no
+ * customer side (no salary account, wallets or rules), so they go to /admin.
+ */
 export async function requireUser(): Promise<Profile> {
   const user = await currentUser();
   if (!user) redirect("/login");
+  if (user.role === "admin") redirect("/admin");
+  return user;
+}
+
+/**
+ * Every /admin page and admin action starts here, on the server. Signed-out
+ * visitors go to the admin sign-in; a customer session gets 403 Forbidden.
+ * The role comes from the database on every request, never from the cookie.
+ */
+export async function requireAdmin(): Promise<Profile> {
+  const user = await currentUser();
+  if (!user) redirect("/admin/login");
+  if (user.role !== "admin") forbidden();
   return user;
 }

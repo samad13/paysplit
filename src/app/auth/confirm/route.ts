@@ -17,5 +17,6 @@ export async function GET(request: NextRequest) {
   if (code) ok = !(await supabase.auth.exchangeCodeForSession(code)).error;
   else if (tokenHash && type) ok = !(await supabase.auth.verifyOtp({ type, token_hash: tokenHash })).error;
 
-  return NextResponse.redirect(new URL(ok ? next : "/login?error=link", origin));
+  const failed = next.startsWith("/admin/") ? "/admin/login?error=link" : "/login?error=link";
+  return NextResponse.redirect(new URL(ok ? next : failed, origin));
 }

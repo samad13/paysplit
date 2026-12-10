@@ -9,7 +9,6 @@ import { BPS_SCALE, MAX_AMOUNT_MINOR, parseAmountToMinor, parsePercentToBps } fr
 import { returnPath, runAction } from "@/server/action";
 import { db } from "@/server/db";
 import { beneficiaries, splitRules, wallets } from "@/server/db/schema";
-import { simulatePayIn } from "@/server/payins";
 import { runSplit } from "@/server/split/execute";
 import { audit, rateLimit, UserError } from "@/server/support";
 import { retryTransfer as retryTransferCore } from "@/server/transfers";
@@ -137,18 +136,5 @@ export async function retryTransfer(_prev: FormState, formData: FormData): Promi
     await retryTransferCore(user.id, input.id);
     revalidatePath("/", "layout");
     return { ok: true, message: "Retry submitted. The status below is the latest we have." };
-  });
-}
-
-/** Sandbox only: see server/payins.ts. Uses the same path as a real provider webhook. */
-export async function simulateSalary(_prev: FormState, formData: FormData): Promise<FormState> {
-  return runAction(formData, z.object({ amount: z.string() }), async (user, input) => {
-    const amountMinor = parseAmountToMinor(input.amount);
-    if (!amountMinor || amountMinor > MAX_AMOUNT_MINOR) throw new UserError("Enter a salary amount, e.g. 600000");
-    await rateLimit(`simulate:${user.id}`, 10, 60 * 60);
-    const { payInId } = await simulatePayIn(user.id, amountMinor);
-    if (payInId) await runSplit({ payInId, trigger: "auto" });
-    revalidatePath("/", "layout");
-    return { ok: true, message: "Salary pay-in received and processed." };
   });
 }

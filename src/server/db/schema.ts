@@ -61,6 +61,9 @@ export const ledgerAccountKind = pgEnum("ledger_account_kind", [
   "provider_float", // system: cash held at the payment provider
 ]);
 export const entryDirection = pgEnum("entry_direction", ["debit", "credit"]);
+/** Admins are only ever made by `npm run admin:create`, never by sign-up. */
+export const userRole = pgEnum("user_role", ["customer", "admin"]);
+export const adminRunResult = pgEnum("admin_run_result", ["split", "no_split", "failed"]);
 
 export const profiles = pgTable("profiles", {
   /** Same id as the Supabase auth user. */
@@ -76,6 +79,7 @@ export const profiles = pgTable("profiles", {
   expectedSalaryMinor: money("expected_salary_minor"),
   kycStatus: kycStatus("kyc_status").notNull().default("not_started"),
   notifyEmail: boolean("notify_email").notNull().default(true),
+  role: userRole("role").notNull().default("customer"),
   createdAt: createdAt(),
 });
 
@@ -350,6 +354,26 @@ export const auditLogs = pgTable(
   (t) => [index("audit_user_idx").on(t.userId, t.createdAt)],
 );
 
+/** One row per admin test pay-in: who ran it, for whom, and what happened. */
+export const adminPayInRuns = pgTable(
+  "admin_payin_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    adminId: uuid("admin_id").notNull().references(() => profiles.id),
+    userId: uuid("user_id").notNull().references(() => profiles.id),
+    amountMinor: money("amount_minor").notNull(),
+    /** The reference on the signed provider event, i.e. pay_ins.provider_reference. */
+    providerReference: text("provider_reference").notNull().unique(),
+    payInId: uuid("pay_in_id").references(() => payIns.id),
+    executionId: uuid("execution_id").references(() => splitExecutions.id),
+    result: adminRunResult("result").notNull(),
+    /** Why no split ran, or what went wrong. Safe to display. */
+    message: text("message"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("admin_runs_created_idx").on(t.createdAt), index("admin_runs_user_idx").on(t.userId, t.createdAt), check("admin_runs_amount_positive", sql`${t.amountMinor} > 0`)],
+);
+
 export const webhookEvents = pgTable(
   "webhook_events",
   {
@@ -378,6 +402,7 @@ export type Beneficiary = typeof beneficiaries.$inferSelect;
 export type SplitRule = typeof splitRules.$inferSelect;
 export type Transaction = typeof transactions.$inferSelect;
 export type SplitExecution = typeof splitExecutions.$inferSelect;
+export type AdminPayInRun = typeof adminPayInRuns.$inferSelect;
 export type KycStatus = (typeof kycStatus.enumValues)[number];
 export type TransactionStatus = (typeof transactionStatus.enumValues)[number];
 export type TransactionType = (typeof transactionType.enumValues)[number];

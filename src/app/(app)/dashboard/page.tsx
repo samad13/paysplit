@@ -2,11 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { retryAccountProvisioning } from "@/app/actions/account";
-import { simulateSalary } from "@/app/actions/split";
 import { CashFlowChart } from "@/components/dashboard/cash-flow-chart";
 import { SalaryBalance } from "@/components/dashboard/salary-balance";
 import { SETUP_STEPS, SetupChecklist, type SetupStep, WelcomeDialog } from "@/components/dashboard/setup-dialogs";
-import { ActionButton, ActionForm, Field, FormMessage, SubmitButton } from "@/components/form";
+import { ActionButton } from "@/components/form";
 import Image from "next/image";
 import { Badge, Icon, Notice, StatusBadge } from "@/components/ui";
 import { greeting, longDateParts, monthLabel, monthLabelLong, formatShortDate, nextSalaryDate } from "@/lib/dates";
@@ -376,21 +375,6 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           </div>
         </div>
 
-        {process.env.ALLOW_SIMULATED_PAYIN === "true" && account?.status === "active" && (
-          <section className="mx-4 mt-6 rounded-xl border border-dashed border-line bg-surface p-5 sm:mx-5" aria-labelledby="sandbox-heading">
-            <h2 id="sandbox-heading">Sandbox: simulate a salary payment</h2>
-            <p className="hint">
-              Sends a signed test pay-in event through the same webhook handler Paystack calls. No real money moves. You can also pay this account from the Paystack demo bank.
-            </p>
-            <ActionForm action={simulateSalary} className="mt-3 flex flex-wrap items-start gap-3" resetOnSuccess>
-              <div className="w-48">
-                <Field label="Salary amount (₦)" name="amount" inputMode="decimal" placeholder="600000" required />
-              </div>
-              <SubmitButton variant="secondary" className="mt-[26px]">Send test salary</SubmitButton>
-              <div className="mt-[26px]"><FormMessage /></div>
-            </ActionForm>
-          </section>
-        )}
       </div>
 
       {setup && <SetupChecklist step={setup} user={user} walletCount={data.wallets.length} beneficiaryCount={beneficiaryList.length} />}

@@ -14,7 +14,7 @@ const schema = z.object({
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default("PaySplit <onboarding@resend.dev>"),
   CRON_SECRET: z.string().min(16),
-  /** Shows the "simulate salary pay-in" tool. It still goes through the signed webhook path. */
+  /** Lets admins send test salary pay-ins. They still go through the signed webhook path. */
   ALLOW_SIMULATED_PAYIN: z.enum(["true", "false"]).default("false"),
 });
 

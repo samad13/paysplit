@@ -48,7 +48,8 @@ export function TransactionTable({
 }: {
   rows: Transaction[];
   categories?: Record<string, string>;
-  hrefFor?: (txn: Transaction) => string;
+  /** null: no details link (e.g. in the admin console). */
+  hrefFor?: ((txn: Transaction) => string) | null;
   showReference?: boolean;
 }) {
   return (
@@ -86,9 +87,11 @@ export function TransactionTable({
                 {formatMoney(txn.amountMinor, { trim: true })}
               </td>
               <td className="w-10 pr-3 text-right">
-                <Link href={hrefFor(txn)} scroll={false} className="inline-flex rounded p-1 text-ink hover:bg-panel" aria-label={`Details for ${txn.description}`}>
-                  <ChevronRightIcon size={16} />
-                </Link>
+                {hrefFor && (
+                  <Link href={hrefFor(txn)} scroll={false} className="inline-flex rounded p-1 text-ink hover:bg-panel" aria-label={`Details for ${txn.description}`}>
+                    <ChevronRightIcon size={16} />
+                  </Link>
+                )}
               </td>
             </tr>
           ))}

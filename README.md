@@ -20,6 +20,7 @@ PaySplit routes a user's salary into savings wallets and transfers to other peop
 | Execution | Automatic on pay-in, manual "Run now" with a preview, and a daily catch-up job. One execution per salary payment, guaranteed by the database. |
 | Records | Double-entry ledger, transaction history with search, filters and pagination, per-transaction detail, receipts, CSV and printable (PDF) statements, JSON data export. |
 | Notifications | In-app and email (Resend): salary received, split result, receipt per transfer, failed transfer, KYC result, salary reminder, security alerts. |
+| Admin console (`/admin`) | Separate sign-in. Overview (total, verified and unverified users, total confirmed salary), user list with search and verification filter, read-only user detail, platform-wide salary payments with filters, test salary pay-ins with a projected split before confirming, run history with the split breakdown, and admin settings. |
 
 ## How the money is kept correct
 
@@ -52,12 +53,14 @@ src/
     split/        allocate.ts (pure engine) · execute.ts · status.ts
     transfers.ts  payout state machine and reconciliation
     payins.ts     webhook entry point, pay-in recording
+    admin.ts      admin test pay-ins, eligibility, admin read models
     kyc.ts        verification and account provisioning
     providers/    ports (types.ts) and adapters (paystack.ts, dojah.ts)
     scheduler.ts  daily job
     queries.ts    read models for pages
   app/
-    (auth)/ (app)/ (print)/   pages
+    (auth)/ (app)/ (print)/   customer pages
+    admin/                    admin console: (auth)/ sign-in pages, (console)/ pages
     actions/                  server actions (validated with zod)
     api/                      webhooks, cron, statements, export, health
 drizzle/          SQL migrations
@@ -68,11 +71,12 @@ tests/            engine, money flow and read-model tests
 
 **Security.**
 - Every page and action re-verifies the session with the auth server and scopes every query by that user id. Ids from the request are never trusted on their own.
+- Admin access is checked on the server in every `/admin` page and every admin action (`requireAdmin` / `runAdminAction`), with the role read from the database on each request. A signed-out visitor is sent to `/admin/login`; a customer session gets **403 Forbidden**. The admin pay-in also re-checks the role inside the server function. Admin accounts have no customer side: they are redirected away from customer pages.
 - Row level security is enabled on every table with no policies, so the public Supabase keys can read and write nothing; all data access is server-side.
 - Secrets are server-only and validated at startup ([src/server/env.ts](src/server/env.ts)); the app refuses a non-test Paystack key.
 - PII: only the last 4 digits of the BVN/NIN are stored. The selfie goes straight to Dojah and is never stored or logged. Account numbers are masked by default. Logs carry ids and outcomes only.
 - All input is validated with zod on the server. Auth, KYC, account lookup and money actions are rate limited in Postgres (works across serverless instances).
-- Sensitive actions (logins, rule changes, disbursements, KYC results) are written to an audit log.
+- Sensitive actions (logins, rule changes, disbursements, KYC results) are written to an audit log, and so is every admin action (sign-in and failed sign-in, sign-out, password reset and change, profile change, each test pay-in with its target user, amount, provider reference and result).
 - Security headers and a locked-down Permissions-Policy are set in [next.config.ts](next.config.ts).
 
 ## Run it locally
@@ -92,10 +96,20 @@ npm run dev                  # http://localhost:3000
 ```
 
 ```bash
-npm test            # 34 tests, no accounts needed (in-process Postgres + fake provider)
+npm test            # 45 tests, no accounts needed (in-process Postgres + fake provider)
 npm run typecheck
 npm run lint
 ```
+
+### Create an admin
+
+Admins are never created by public sign-up. Add `SUPABASE_SERVICE_ROLE_KEY` to `.env.local` (Supabase → Project Settings → API keys → `service_role`; only this script reads it, the app never does), then:
+
+```bash
+npm run admin:create -- --email admin@example.com --first-name Ada --last-name Obi
+```
+
+The script creates a confirmed Supabase login and marks its profile as `admin`. It prints a temporary password once; set `ADMIN_PASSWORD=...` before the command to choose it instead. If the email already has a login, that account is promoted to admin (an admin account cannot use the customer app). Sign in at **/admin/login**; "Forgot password" there uses Supabase's reset flow and lands on `/admin/reset-password`.
 
 ### Walking through the product
 
@@ -104,7 +118,7 @@ npm run lint
 3. Once approved, your salary account number appears on the dashboard.
 4. Create a wallet and a beneficiary, and give each a rule (Split → New rule).
 5. Pay salary in, either way:
-   - the dashboard's **Send test salary** tool (needs `ALLOW_SIMULATED_PAYIN=true`). It builds the event Paystack sends for a dedicated-account credit, signs it with your secret key and passes it through the same webhook handler, so signature checking, idempotency and the split all run for real; or
+   - as an admin: **/admin → Manage Users → Pay salary** next to a verified user (needs `ALLOW_SIMULATED_PAYIN=true`). Enter an amount, review the user's active rules and the projected split, then confirm. It builds the event Paystack sends for a dedicated-account credit, signs it with your secret key and passes it through the same webhook handler, so signature checking, idempotency and the split all run for real. The run, with its split breakdown, is listed under **Pay-in Runs**. Customers cannot send test salaries; or
    - Paystack's demo bank, sending to your dedicated account number. This needs the deployed webhook URL.
 6. Watch the split run: Split → history, Transactions, and your notifications/email.
 
@@ -122,11 +136,21 @@ Migrations are run from your machine with `npm run db:migrate`; they are not run
 The timebox favours a smaller correct slice, so these were chosen deliberately:
 
 - **Built from the PRD:** everything in "What it does" above, including wallet → salary moves (FR-11) and all the empty, loading and error states listed in the PRD.
-- **Not built:** the admin dashboard (FR-29 to FR-33). The "send test salary" tool covers the pay-in testing need for a single user. MFA, push and SMS are also out.
+- **Admin (FR-29 to FR-33)** is built to the Figma admin screens. Admins can view customer data and send test pay-ins, but cannot edit customer data. Nav items beyond the design ("Salary Payments", "Pay-in Runs") hold FR-30's platform-wide list and FR-32's run history.
+- **Not built:** MFA, push and SMS.
 - **PDF** receipts and statements are print-styled pages saved through the browser's print dialog, rather than server-generated files. CSV is generated server-side.
 - **"Run now"** splits a salary payment that has not been split yet. It never re-splits money that an earlier run left in the salary account, because the PRD requires that allocated funds are never split again and "unallocated remainder" has no natural percentage base.
 - **Fees** are zero throughout; the transaction view shows the fee line so the model is ready for them.
 - **Monthly email summary** is not sent; the per-event emails and the statement cover the same information.
+
+## Known gaps
+
+These PRD items are deliberately not built:
+
+- **International KYC path.** Only Nigeria (BVN or NIN with a selfie through Dojah) is supported.
+- **Account closure.** Users can download their data, but cannot close their account in the app.
+- **Receipt share button.** Receipts can be printed or saved as PDF, but there is no share action.
+- **"Re-verification required" status.** There is no flow that sends a verified user back through KYC.
 
 ## Known limits
 
