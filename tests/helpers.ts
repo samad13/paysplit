@@ -120,13 +120,13 @@ export async function seedUser(db: Db, overrides: Partial<typeof schema.profiles
   return id;
 }
 
-export async function addWalletRule(db: Db, userId: string, rule: { name: string; method: "fixed" | "percentage"; value: number; priority: number }) {
+export async function addWalletRule(db: Db, userId: string, rule: { name: string; method: "fixed" | "percentage"; value: number; priority: number; createdAt?: Date }) {
   const [wallet] = await db.insert(schema.wallets).values({ userId, name: rule.name, category: "Savings" }).returning();
   await db.insert(schema.splitRules).values({ userId, destinationType: "wallet", walletId: wallet.id, status: "active", ...rule });
   return wallet.id;
 }
 
-export async function addBeneficiaryRule(db: Db, userId: string, rule: { name: string; method: "fixed" | "percentage"; value: number; priority: number }) {
+export async function addBeneficiaryRule(db: Db, userId: string, rule: { name: string; method: "fixed" | "percentage"; value: number; priority: number; createdAt?: Date }) {
   const [beneficiary] = await db
     .insert(schema.beneficiaries)
     .values({ userId, name: rule.name, category: "Family", bankCode: "001", bankName: "Test Bank", accountNumber: "0000000000", accountName: rule.name.toUpperCase() })

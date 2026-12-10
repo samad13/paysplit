@@ -95,6 +95,24 @@ describe("planSplit", () => {
     expect(plan.remainderMinor).toBe(100);
   });
 
+  it("rounds every percentage down, so shares that add up to 100% never exceed the salary", () => {
+    // 50% + 50% of an odd amount: rounding up would need 102 kobo out of 101.
+    const halves = planSplit({ salaryMinor: 101, availableMinor: 101, rules: [rule("h1", "percentage", 5000, 1), rule("h2", "percentage", 5000, 2)] });
+    expect(halves.items.map((i) => i.allocatedMinor)).toEqual([50, 50]);
+    expect(halves.remainderMinor).toBe(1);
+
+    // Three thirds (33.33% each) plus 0.01% of 1,000.01 naira: every share is floored to the kobo.
+    const thirds = planSplit({
+      salaryMinor: 100_001,
+      availableMinor: 100_001,
+      rules: [rule("t1", "percentage", 3333, 1), rule("t2", "percentage", 3333, 2), rule("t3", "percentage", 3333, 3), rule("t4", "percentage", 1, 4)],
+    });
+    expect(thirds.items.map((i) => i.allocatedMinor)).toEqual([33_330, 33_330, 33_330, 10]);
+    expect(thirds.totalAllocatedMinor).toBe(100_000);
+    expect(thirds.totalAllocatedMinor).toBeLessThanOrEqual(100_001);
+    expect(thirds.remainderMinor).toBe(1);
+  });
+
   it("skips a percentage that rounds to nothing", () => {
     const plan = planSplit({ salaryMinor: 50, availableMinor: 50, rules: [rule("tiny", "percentage", 1, 1)] });
     expect(plan.items[0]).toMatchObject({ outcome: "skipped", skipReason: "zero_amount" });

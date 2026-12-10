@@ -104,6 +104,54 @@ describe("split execution", () => {
     ).rejects.toThrow();
   });
 
+  it("runs only once when two runs for the same pay-in start at the same moment", async () => {
+    const userId = await seedUser(db);
+    await addBeneficiaryRule(db, userId, { name: "Mother", method: "fixed", value: 100 * NAIRA, priority: 1 });
+    const payInId = await paySalary(userId, 1000 * NAIRA);
+
+    const results = await Promise.all([runSplit({ payInId, trigger: "auto" }), runSplit({ payInId, trigger: "manual", userId })]);
+
+    expect(results.filter((r) => r.ok && r.created)).toHaveLength(1);
+    expect(await db.select().from(splitExecutions).where(eq(splitExecutions.payInId, payInId))).toHaveLength(1);
+    expect(provider.paid).toHaveLength(1);
+    expect((await userBalances(db, userId)).salaryMinor).toBe(900 * NAIRA);
+  });
+
+  it("takes percentages of the original pay-in, even after earlier rules have run", async () => {
+    const userId = await seedUser(db);
+    await addWalletRule(db, userId, { name: "Rent", method: "fixed", value: 600 * NAIRA, priority: 1 });
+    await addWalletRule(db, userId, { name: "Savings", method: "percentage", value: 3000, priority: 2 }); // 30%
+    await addWalletRule(db, userId, { name: "Travel", method: "percentage", value: 5000, priority: 3 }); // 50%
+    const payInId = await paySalary(userId, 1000 * NAIRA);
+    const result = await runSplit({ payInId, trigger: "auto" });
+    if (!result.ok) throw new Error("expected a run");
+
+    const items = await db.select().from(splitExecutionItems).where(eq(splitExecutionItems.executionId, result.executionId));
+    const byName = (name: string) => items.find((i) => i.ruleName === name)!;
+    // 30% of the 1,000 received (300), not 30% of the 400 left after rent (120).
+    expect(byName("Savings")).toMatchObject({ outcome: "allocated", requestedMinor: 300 * NAIRA, allocatedMinor: 300 * NAIRA });
+    // 50% of 1,000 is 500, but only 100 is left: skipped whole, not part-paid.
+    expect(byName("Travel")).toMatchObject({ outcome: "skipped", requestedMinor: 500 * NAIRA, allocatedMinor: 0, availableBeforeMinor: 100 * NAIRA });
+    expect((await userBalances(db, userId)).salaryMinor).toBe(100 * NAIRA);
+  });
+
+  it("breaks a priority tie in favour of the rule created first, not the one inserted first", async () => {
+    const userId = await seedUser(db);
+    // Inserted first, but created later.
+    const newer = await addWalletRule(db, userId, { name: "Newer", method: "fixed", value: 700 * NAIRA, priority: 2, createdAt: new Date("2026-06-02T00:00:00Z") });
+    const older = await addWalletRule(db, userId, { name: "Older", method: "fixed", value: 700 * NAIRA, priority: 2, createdAt: new Date("2026-06-01T00:00:00Z") });
+    const payInId = await paySalary(userId, 1000 * NAIRA);
+    const result = await runSplit({ payInId, trigger: "auto" });
+    if (!result.ok) throw new Error("expected a run");
+
+    const items = await db.select().from(splitExecutionItems).where(eq(splitExecutionItems.executionId, result.executionId));
+    expect(items.find((i) => i.ruleName === "Older")).toMatchObject({ outcome: "allocated", allocatedMinor: 700 * NAIRA });
+    expect(items.find((i) => i.ruleName === "Newer")).toMatchObject({ outcome: "skipped", skipReason: "insufficient_funds" });
+    const balances = await userBalances(db, userId);
+    expect(balances.wallets[older]).toBe(700 * NAIRA);
+    expect(balances.wallets[newer] ?? 0).toBe(0);
+  });
+
   it("skips what it cannot fund, records why, and leaves the remainder", async () => {
     const userId = await seedUser(db);
     await addWalletRule(db, userId, { name: "Rent", method: "fixed", value: 700 * NAIRA, priority: 1 });
