@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { CopyIcon } from "./icons";
+import { CopyIcon, EyeIcon, EyeOffIcon } from "./icons";
 
 export function CopyButton({ value, label, iconOnly = false }: { value: string; label: string; iconOnly?: boolean }) {
   const [copied, setCopied] = useState(false);
@@ -35,13 +35,22 @@ export function PrintButton({ children = "Print or save as PDF" }: { children?: 
 }
 
 /** Masked by default; the user chooses to reveal. */
-export function Reveal({ masked, value }: { masked: string; value: string }) {
+/** A sensitive value, masked until the user asks to see it. */
+export function Reveal({ masked, value, label, className = "" }: { masked: string; value: string; label: string; className?: string }) {
   const [shown, setShown] = useState(false);
   return (
     <span className="inline-flex items-center gap-2">
-      <span className="tabular-nums">{shown ? value : masked}</span>
-      <button type="button" className="link text-xs" onClick={() => setShown(!shown)} aria-pressed={shown}>
-        {shown ? "Hide" : "Show"}
+      <span className={`tabular-nums ${className}`}>
+        {shown ? value : <span aria-label={`${label}, hidden. Ends in ${value.slice(-4)}`}>{masked}</span>}
+      </span>
+      <button
+        type="button"
+        onClick={() => setShown(!shown)}
+        aria-pressed={shown}
+        aria-label={shown ? `Hide ${label}` : `Show ${label}`}
+        className="rounded p-1 text-muted hover:bg-panel hover:text-ink"
+      >
+        {shown ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
       </button>
     </span>
   );

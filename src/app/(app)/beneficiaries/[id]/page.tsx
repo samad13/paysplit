@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { archiveBeneficiary, updateBeneficiary } from "@/app/actions/destinations";
-import { CopyButton } from "@/components/client-bits";
+import { CopyButton, Reveal } from "@/components/client-bits";
 import { LinkedRuleCard } from "@/components/destinations";
 import { ActionButton, ActionForm, Field, FormMessage, SelectField, SubmitButton } from "@/components/form";
 import { ArrowLeftIcon, PencilIcon } from "@/components/icons";
 import { TransactionTable } from "@/components/transaction-table";
 import { EmptyState, MetricCard, Modal, ModalActions, PageHeader, Pagination, Panel, Section, Sheet } from "@/components/ui";
-import { BENEFICIARY_CATEGORIES } from "@/lib/constants";
+import { BENEFICIARY_CATEGORIES, maskAccount } from "@/lib/constants";
+import { formatDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { getBeneficiaries, getCategoryMap, getTransactions } from "@/server/queries";
 import { requireUser } from "@/server/session";
@@ -65,7 +66,9 @@ export default async function BeneficiaryPage({ params, searchParams }: PageProp
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <p className="text-[11px] text-muted">Account Number</p>
-                  <p className="mt-1 text-[26px] leading-9 tabular-nums">{beneficiary.accountNumber}</p>
+                  <p className="mt-1">
+                    <Reveal masked={maskAccount(beneficiary.accountNumber)} value={beneficiary.accountNumber} label="account number" className="text-[26px] leading-9" />
+                  </p>
                 </div>
                 <CopyButton value={beneficiary.accountNumber} label="Copy account number" iconOnly />
               </div>
@@ -74,6 +77,7 @@ export default async function BeneficiaryPage({ params, searchParams }: PageProp
                 {detail("Bank Name", beneficiary.bankName)}
                 {detail("Category", beneficiary.category)}
                 {detail("Narration", beneficiary.narration ?? "None")}
+                {detail("Date Added", formatDate(beneficiary.createdAt))}
               </dl>
             </section>
           </div>
