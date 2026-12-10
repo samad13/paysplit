@@ -14,6 +14,7 @@ import { planSplit } from "@/server/split/allocate";
 import { previewSplit } from "@/server/split/execute";
 import { loadRuleEditor } from "./rule-editor";
 import { RuleForm } from "./rule-form";
+import { RuleReview } from "./rule-review";
 
 export const metadata: Metadata = { title: "Split Rules" };
 
@@ -40,6 +41,8 @@ export default async function SplitPage({ searchParams }: PageProps<"/split">) {
   const filter = FILTERS.find((f) => f === query.status) ?? "all";
   const search = typeof query.q === "string" ? query.q.trim().toLowerCase() : "";
   const ruleParam = typeof query.rule === "string" ? query.rule : null;
+  const reviewParam = typeof query.review === "string" ? query.review : null;
+  const next = typeof query.next === "string" && query.next.startsWith("/") && !query.next.startsWith("//") ? query.next : undefined;
 
   const [rules, executions, preview, allocated, dashboard, editor] = await Promise.all([
     getRules(user.id),
@@ -90,6 +93,7 @@ export default async function SplitPage({ searchParams }: PageProps<"/split">) {
       />
 
       <div className="mb-4 space-y-3 empty:hidden">
+        {query.notice === "activated" && <Notice tone="good" title="Rule activated">It will run on your next salary payment.</Notice>}
         {query.notice === "draft" && (
           <Notice title="Saved as a draft" action={<Link className="btn btn-primary btn-sm" href="/verification">Verify identity</Link>}>
             Rules can be activated once your identity is verified.
@@ -220,9 +224,9 @@ export default async function SplitPage({ searchParams }: PageProps<"/split">) {
                               <PauseIcon size={16} />
                             </IconActionButton>
                           ) : (
-                            <IconActionButton action={setRuleStatus} fields={{ id: rule.id, status: "active" }} label={`${rule.status === "draft" ? "Activate" : "Resume"} ${rule.name}`}>
+                            <Link href={hrefWith({ review: rule.id })} scroll={false} aria-label={`Review and ${rule.status === "draft" ? "activate" : "resume"} ${rule.name}`} className="rounded p-1 text-ink hover:bg-panel">
                               <PlayIcon size={16} />
-                            </IconActionButton>
+                            </Link>
                           )}
                           <Link href={hrefWith({ rule: rule.id })} scroll={false} aria-label={`Edit ${rule.name}`} className="rounded p-1 text-ink hover:bg-panel">
                             <PencilIcon size={16} />
@@ -290,6 +294,7 @@ export default async function SplitPage({ searchParams }: PageProps<"/split">) {
           </Section>
         </div>
 
+        <div id="history" className="-mb-4 scroll-mt-24" />
         <Section title="Split History">
           {executions.length === 0 ? (
             <EmptyState title="No splits have run yet">{user.salaryDay ? "Your salary is still awaited." : "When salary arrives, each split is recorded here."}</EmptyState>
@@ -320,6 +325,14 @@ export default async function SplitPage({ searchParams }: PageProps<"/split">) {
           )}
         </Section>
       </Panel>
+
+      {reviewParam &&
+        (() => {
+          const reviewed = rules.find((r) => r.id === reviewParam);
+          if (!reviewed) return <Modal title="Rule not found" closeHref={closeHref} size="sm"><p className="text-center text-sm text-muted">This rule does not exist or was deleted.</p></Modal>;
+          if (reviewed.status === "active") return null;
+          return <RuleReview rule={reviewed} rules={rules} baselineMinor={baseline} verified={verified} closeHref={closeHref} next={next} />;
+        })()}
 
       {ruleParam &&
         (editor ? (

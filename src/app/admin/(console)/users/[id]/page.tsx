@@ -7,7 +7,7 @@ import { describeRule } from "@/components/rule-summary";
 import { formatTableDate, TransactionTable } from "@/components/transaction-table";
 import { Badge, DetailList, EmptyState, FilterTabs, MetricCard, PageHeader, Pagination, Panel, ProgressBar, Section, SearchBox, Sheet, StatusBadge } from "@/components/ui";
 import { maskAccount } from "@/lib/constants";
-import { formatDate } from "@/lib/dates";
+import { formatDate, ordinal } from "@/lib/dates";
 import { parseAdminQuery, withQuery } from "@/lib/filters";
 import { formatMoney } from "@/lib/money";
 import { getAdminRuns, getAdminUser } from "@/server/admin";
@@ -25,7 +25,6 @@ const TABS = [
   ["profile", "Profile & Verification"],
 ] as const;
 const PAGE = 10;
-const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
 
 /** FR-30: one customer, read-only. Admins can look, and send a test pay-in, but never edit customer data. */
 export default async function AdminUserPage({ params, searchParams }: PageProps<"/admin/users/[id]">) {

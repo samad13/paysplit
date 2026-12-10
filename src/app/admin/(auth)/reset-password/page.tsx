@@ -2,12 +2,22 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { adminResetPassword } from "@/app/actions/admin";
 import { ActionForm, FormMessage, PasswordField, SubmitButton } from "@/components/form";
+import { hasRecovery } from "@/server/recovery";
 import { requireAdmin } from "@/server/session";
 
 export const metadata: Metadata = { title: "Choose a new admin password" };
 
 export default async function AdminResetPasswordPage() {
-  await requireAdmin(); // the emailed link signs the admin in before landing here
+  const user = await requireAdmin(); // the emailed link signs the user in before landing here
+  if (!(await hasRecovery(user.id))) {
+    return (
+      <>
+        <h1 className="text-center text-lg font-medium">This reset link has expired</h1>
+        <p className="mt-2 mb-6 text-center text-sm text-muted">Reset links work once, for 15 minutes. Request a new one to choose a password.</p>
+        <Link className="btn btn-primary h-12 w-full" href="/admin/forgot-password">Request a new link</Link>
+      </>
+    );
+  }
   return (
     <>
       <h1 className="text-center text-xl font-medium">Choose a new password</h1>

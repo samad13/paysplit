@@ -134,7 +134,7 @@ export function RuleForm({
       <FormMessage />
       <div className="-mx-5 flex flex-col gap-2 border-t border-line px-5 pt-5 sm:-mx-6 sm:px-6">
         <SubmitButton name="intent" value="activate" disabled={!verified} className="h-12 w-full">
-          {submitLabel ?? (draft.status === "active" ? "Save Split Rule" : "Activate Split Rule")}
+          {submitLabel ?? (draft.status === "active" ? "Save Split Rule" : "Review & Activate")}
         </SubmitButton>
         {showDraft && (
           <SubmitButton name="intent" value="draft" variant="secondary" className="h-12 w-full">

@@ -47,13 +47,28 @@ export async function getBeneficiaries(userId: string) {
 
 export async function getRules(userId: string) {
   return db()
-    .select({ rule: splitRules, walletName: wallets.name, beneficiaryName: beneficiaries.name })
+    .select({
+      rule: splitRules,
+      walletName: wallets.name,
+      walletCategory: wallets.category,
+      walletArchived: wallets.archivedAt,
+      beneficiaryName: beneficiaries.name,
+      beneficiaryCategory: beneficiaries.category,
+      beneficiaryArchived: beneficiaries.archivedAt,
+    })
     .from(splitRules)
     .leftJoin(wallets, eq(wallets.id, splitRules.walletId))
     .leftJoin(beneficiaries, eq(beneficiaries.id, splitRules.beneficiaryId))
     .where(liveRule(userId))
     .orderBy(splitRules.priority, splitRules.createdAt)
-    .then((rows) => rows.map((r) => ({ ...r.rule, destinationName: r.walletName ?? r.beneficiaryName ?? "Removed" })));
+    .then((rows) =>
+      rows.map((r) => ({
+        ...r.rule,
+        destinationName: r.walletName ?? r.beneficiaryName ?? "Removed",
+        destinationCategory: r.walletCategory ?? r.beneficiaryCategory ?? null,
+        destinationArchived: Boolean(r.walletArchived ?? r.beneficiaryArchived),
+      })),
+    );
 }
 
 export async function getRule(userId: string, id: string) {
@@ -240,7 +255,7 @@ export async function getDashboard(userId: string) {
     getCollectionAccount(userId),
     getWallets(userId),
     getTransactions(userId, {}, 1, 6),
-    getExecutions(userId, 3),
+    getExecutions(userId, 5),
     unsplitPayIns(db(), userId),
     db()
       .select({ salaryMinor: sumWhere("salary_in"), toWalletsMinor: sumWhere("wallet_allocation"), toBeneficiariesMinor: sumWhere("beneficiary_transfer") })

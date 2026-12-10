@@ -50,7 +50,8 @@ export function greeting(now = new Date()): string {
   return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 }
 
-const ordinal = (n: number) => {
+/** 1 -> "1st", 22 -> "22nd". */
+export const ordinal = (n: number) => {
   const tens = n % 100;
   if (tens >= 11 && tens <= 13) return `${n}th`;
   return `${n}${{ 1: "st", 2: "nd", 3: "rd" }[n % 10] ?? "th"}`;

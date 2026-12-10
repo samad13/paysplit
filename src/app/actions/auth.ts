@@ -5,10 +5,11 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { FormState } from "@/lib/form";
 import { passwordSchema } from "@/lib/passwords";
-import { supabaseServer } from "@/lib/supabase";
+import { passwordMatches, supabaseServer } from "@/lib/supabase";
 import { db } from "@/server/db";
 import { env } from "@/server/env";
 import { notify } from "@/server/notify";
+import { clearRecovery, hasRecovery } from "@/server/recovery";
 import { audit, rateLimit, UserError } from "@/server/support";
 
 const password = passwordSchema;
@@ -127,29 +128,65 @@ export async function requestPasswordReset(_prev: FormState, formData: FormData)
   return { ok: true, message: "If an account exists for that address, a reset link is on its way." };
 }
 
-/** Used by the reset-password page and by Settings. Requires a session. */
-export async function updatePassword(_prev: FormState, formData: FormData): Promise<FormState> {
-  const parsed = z
-    .object({ password, confirmPassword: z.string() })
-    .refine((v) => v.password === v.confirmPassword, { path: ["confirmPassword"], message: "Passwords do not match" })
-    .safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return fail(null, parsed.error.issues);
-
-  const supabase = await supabaseServer();
-  const { data } = await supabase.auth.getUser();
-  if (!data.user) return { error: "Your reset link has expired. Request a new one." };
-  const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
-  if (error) return { error: error.code === "same_password" ? "Choose a password you have not used before." : "We could not update your password. Please try again." };
-
-  await audit(db(), { userId: data.user.id, action: "auth.password_changed" });
+async function passwordChanged(userId: string) {
+  await audit(db(), { userId, action: "auth.password_changed" });
   await notify({
-    userId: data.user.id,
+    userId,
     type: "security",
     title: "Your PaySplit password was changed",
     body: "Your password was just changed. If this was not you, reset it immediately.",
     link: "/settings",
-    dedupeKey: `password:${data.user.id}:${Date.now()}`,
+    dedupeKey: `password:${userId}:${Date.now()}`,
     mandatory: true,
   });
+}
+
+const newPassword = z
+  .object({ password, confirmPassword: z.string() })
+  .refine((v) => v.password === v.confirmPassword, { path: ["confirmPassword"], message: "Passwords do not match" });
+
+/**
+ * The reset-password page. Allowed only right after a verified reset link
+ * (server/recovery.ts); a session alone is not enough.
+ */
+export async function updatePassword(_prev: FormState, formData: FormData): Promise<FormState> {
+  const parsed = newPassword.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return fail(null, parsed.error.issues);
+
+  const supabase = await supabaseServer();
+  const { data } = await supabase.auth.getUser();
+  if (!data.user || !(await hasRecovery(data.user.id))) return { error: "Your reset link has expired. Request a new one." };
+  const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
+  if (error) return { error: error.code === "same_password" ? "Choose a password you have not used before." : "We could not update your password. Please try again." };
+
+  await clearRecovery();
+  await passwordChanged(data.user.id);
+  return { ok: true, message: "Password updated." };
+}
+
+/** FR-25: Settings. The current password is checked before anything changes. */
+export async function changePassword(_prev: FormState, formData: FormData): Promise<FormState> {
+  const schema = z
+    .object({ currentPassword: z.string().min(1, "Enter your current password"), password, confirmPassword: z.string() })
+    .refine((v) => v.password === v.confirmPassword, { path: ["confirmPassword"], message: "Passwords do not match" });
+  const parsed = schema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return fail(null, parsed.error.issues);
+
+  const supabase = await supabaseServer();
+  const { data } = await supabase.auth.getUser();
+  if (!data.user?.email) return { error: "Your session has expired. Sign in again." };
+  try {
+    await rateLimit(`password:${data.user.id}`, 5, 15 * 60);
+  } catch (error) {
+    return fail(error);
+  }
+  if (!(await passwordMatches(data.user.email, parsed.data.currentPassword))) {
+    await audit(db(), { userId: data.user.id, action: "auth.password_change_failed" });
+    return { error: "Please check the highlighted fields.", fieldErrors: { currentPassword: "That is not your current password" } };
+  }
+  const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
+  if (error) return { error: error.code === "same_password" ? "Choose a password you have not used before." : "We could not update your password. Please try again." };
+
+  await passwordChanged(data.user.id);
   return { ok: true, message: "Password updated." };
 }

@@ -14,6 +14,7 @@ import { runAdminPayIn } from "@/server/admin";
 import { db } from "@/server/db";
 import { profiles } from "@/server/db/schema";
 import { env } from "@/server/env";
+import { clearRecovery, hasRecovery } from "@/server/recovery";
 import { requireAdmin } from "@/server/session";
 import { audit, rateLimit, UserError } from "@/server/support";
 
@@ -104,9 +105,14 @@ async function setPassword(adminId: string, password: string, action: string): P
   return { ok: true, message: "Password updated." };
 }
 
-/** After the emailed reset link has signed the admin in. */
+/** After the emailed reset link has signed the admin in. Only with a fresh reset link (server/recovery.ts). */
 export async function adminResetPassword(_prev: FormState, formData: FormData): Promise<FormState> {
-  return runAdminAction(formData, newPassword, (admin, input) => setPassword(admin.id, input.password, "admin.password_reset"));
+  return runAdminAction(formData, newPassword, async (admin, input) => {
+    if (!(await hasRecovery(admin.id))) return { error: "Your reset link has expired. Request a new one." };
+    const result = await setPassword(admin.id, input.password, "admin.password_reset");
+    if (result.ok) await clearRecovery();
+    return result;
+  });
 }
 
 /** From Settings: the current password is checked first. */

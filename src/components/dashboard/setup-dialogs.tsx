@@ -129,7 +129,7 @@ export async function SetupChecklist({ step, user, walletCount, beneficiaryCount
       <>
         <h3 className="mb-3 text-sm font-medium">Create First Split Rule</h3>
         {editor?.hasAnyDestination ? (
-          <RuleForm rule={editor.draft} destinations={editor.destinations} verified={verified} returnTo="/dashboard" submitLabel="Complete Setup & Launch Dashboard" showDraft={!verified} />
+          <RuleForm rule={editor.draft} destinations={editor.destinations} verified={verified} returnTo="/dashboard" submitLabel={verified ? "Review Rule & Finish Setup" : "Complete Setup & Launch Dashboard"} showDraft={!verified} />
         ) : (
           <>
             <p className="text-sm text-muted">A rule needs somewhere to send money. Create a wallet or add a beneficiary first.</p>

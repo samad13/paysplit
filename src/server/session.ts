@@ -4,6 +4,7 @@ import { cache } from "react";
 import { supabaseServer } from "@/lib/supabase";
 import { db } from "./db";
 import { profiles, type Profile } from "./db/schema";
+import { sendWelcome } from "./notify";
 
 /**
  * The signed-in user, verified with the auth server on every request (not
@@ -19,7 +20,7 @@ export const currentUser = cache(async (): Promise<Profile | null> => {
   if (existing) return existing;
 
   const meta = user.user_metadata ?? {};
-  await db()
+  const [inserted] = await db()
     .insert(profiles)
     .values({
       id: user.id,
@@ -27,7 +28,10 @@ export const currentUser = cache(async (): Promise<Profile | null> => {
       firstName: String(meta.first_name ?? "").slice(0, 80),
       lastName: String(meta.last_name ?? "").slice(0, 80),
     })
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning({ id: profiles.id });
+  // First sight of a verified email: the account really starts here.
+  if (inserted) await sendWelcome(user.id);
   const [created] = await db().select().from(profiles).where(eq(profiles.id, user.id));
   return created;
 });

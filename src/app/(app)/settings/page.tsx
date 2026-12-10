@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { saveIncome, saveNotifications, saveProfile } from "@/app/actions/account";
-import { signOut, updatePassword } from "@/app/actions/auth";
+import { changePassword, signOut } from "@/app/actions/auth";
 import { CopyButton } from "@/components/client-bits";
 import { WalletTile, walletTint } from "@/components/destinations";
-import { ActionForm, Field, FormMessage, SubmitButton } from "@/components/form";
+import { ActionForm, Field, FormMessage, PasswordField, SubmitButton } from "@/components/form";
 import { ChevronRightIcon, ShieldIcon } from "@/components/icons";
 import { IncomeFields } from "@/components/income-fields";
 import { Modal, ModalActions, PageHeader, StatusBadge } from "@/components/ui";
@@ -213,9 +213,11 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
 
       {query.password === "1" && (
         <Modal title="Change password" closeHref="/settings" size="sm">
-          <ActionForm action={updatePassword} className="space-y-4" resetOnSuccess>
-            <Field label="New password" name="password" type="password" autoComplete="new-password" required hint="At least 8 characters, with an uppercase letter, a lowercase letter and a number." />
-            <Field label="Confirm new password" name="confirmPassword" type="password" autoComplete="new-password" required />
+          <ActionForm action={changePassword} className="space-y-4" resetOnSuccess>
+            <PasswordField label="Current password" name="currentPassword" autoComplete="current-password" required />
+            <PasswordField label="New password" name="password" autoComplete="new-password" required hint="At least 8 characters, with an uppercase letter, a lowercase letter and a number." />
+            <PasswordField label="Confirm new password" name="confirmPassword" autoComplete="new-password" required />
+            <p className="hint">Forgot it? Sign out and use &quot;Forgot password&quot; on the sign-in page.</p>
             <FormMessage />
             <ModalActions>
               <Link href="/settings" scroll={false} className="btn btn-secondary">Close</Link>

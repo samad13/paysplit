@@ -21,6 +21,7 @@ const ACTIVITY_FILTERS = {
   all: { label: "All Transactions", type: undefined },
   wallets: { label: "Wallets", type: "wallet_allocation" },
   beneficiaries: { label: "Beneficiaries", type: "beneficiary_transfer" },
+  splits: { label: "Splits", type: undefined },
 } as const;
 type ActivityFilter = keyof typeof ACTIVITY_FILTERS;
 
@@ -55,6 +56,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const salaryChange = lastMonth && lastMonth.salaryMinor > 0 ? Math.round(((month.salaryMinor - lastMonth.salaryMinor) / lastMonth.salaryMinor) * 100) : null;
   const [weekday, date] = longDateParts();
   const notification = latest[0];
+  const lastSplit = data.executions[0];
   const activeAccount = account?.status === "active" && account.accountNumber ? { accountNumber: account.accountNumber, accountName: account.accountName ?? "", bankName: account.bankName ?? "" } : null;
 
   const categoryOf = (txn: Transaction) =>
@@ -270,6 +272,59 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                   </nav>
                 </div>
 
+                {lastSplit && activity !== "splits" && (
+                  <Link href={`/split/executions/${lastSplit.id}`} className="mx-1 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-line bg-surface px-3 py-2 text-sm hover:bg-panel/60">
+                    <span className="text-muted">Last split, {formatShortDate(lastSplit.createdAt)}:</span>
+                    <span className="tabular-nums">{formatMoney(lastSplit.salaryMinor, { trim: true })} salary</span>
+                    <span className="text-brand-500 tabular-nums">{formatMoney(lastSplit.toWalletsMinor, { trim: true })} to wallets</span>
+                    <span className="tabular-nums">{formatMoney(lastSplit.toBeneficiariesMinor, { trim: true })} to beneficiaries</span>
+                    <span className="text-muted tabular-nums">{formatMoney(lastSplit.remainingMinor, { trim: true })} left</span>
+                    <StatusBadge status={lastSplit.status} />
+                  </Link>
+                )}
+
+                {activity === "splits" ? (
+                  <div className="overflow-x-auto rounded-md border border-line bg-surface">
+                    {data.executions.length === 0 ? (
+                      <p className="px-4 py-10 text-center text-sm text-muted">Each time a salary is split, the result appears here: what went to wallets, to beneficiaries, and what stayed.</p>
+                    ) : (
+                      <table className="w-full min-w-[640px] text-left text-sm">
+                        <caption className="sr-only">Recent splits</caption>
+                        <thead>
+                          <tr className="h-[46px] border-b border-line text-xs text-muted">
+                            <th scope="col" className="pl-4 font-normal">Date</th>
+                            <th scope="col" className="font-normal">Salary</th>
+                            <th scope="col" className="font-normal">To wallets</th>
+                            <th scope="col" className="font-normal">To beneficiaries</th>
+                            <th scope="col" className="font-normal">Left in salary</th>
+                            <th scope="col" className="font-normal">Status</th>
+                            <th scope="col"><span className="sr-only">Details</span></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {data.executions.map((execution) => (
+                            <tr key={execution.id} className="h-[50px] border-b border-line last:border-b-0">
+                              <td className="pl-4 whitespace-nowrap">
+                                {formatShortDate(execution.createdAt)}
+                                <span className="block text-[11px] text-muted">{execution.trigger === "auto" ? "Automatic" : "Run now"}</span>
+                              </td>
+                              <td className="tabular-nums">{formatMoney(execution.salaryMinor, { trim: true })}</td>
+                              <td className="text-brand-500 tabular-nums">{formatMoney(execution.toWalletsMinor, { trim: true })}</td>
+                              <td className="tabular-nums">{formatMoney(execution.toBeneficiariesMinor, { trim: true })}</td>
+                              <td className="tabular-nums">{formatMoney(execution.remainingMinor, { trim: true })}</td>
+                              <td><StatusBadge status={execution.status} /></td>
+                              <td className="pr-4 text-right">
+                                <Link href={`/split/executions/${execution.id}`} className="inline-flex rounded p-1 hover:bg-panel" aria-label={`Details of the split on ${formatShortDate(execution.createdAt)}`}>
+                                  <Icon name="arrow-right" size={18} />
+                                </Link>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                ) : (
                 <div className="overflow-x-auto rounded-md border border-line bg-surface">
                   {activityPage.rows.length === 0 ? (
                     <p className="px-4 py-10 text-center text-sm text-muted">
@@ -319,14 +374,26 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                     </table>
                   )}
                 </div>
+                )}
 
                 <div className="flex items-center justify-between px-2.5 py-1.5 text-sm">
-                  <p className="text-gray-600">
-                    Showing {activityPage.rows.length} of {activityPage.total} activity entr{activityPage.total === 1 ? "y" : "ies"}
-                  </p>
-                  <Link href="/transactions" className="flex items-center text-brand-500">
-                    View Full Ledger <Icon name="arrow-right-blue" size={18} />
-                  </Link>
+                  {activity === "splits" ? (
+                    <>
+                      <p className="text-gray-600">Showing your {data.executions.length} most recent split{data.executions.length === 1 ? "" : "s"}</p>
+                      <Link href="/split#history" className="flex items-center text-brand-500">
+                        View Split History <Icon name="arrow-right-blue" size={18} />
+                      </Link>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-gray-600">
+                        Showing {activityPage.rows.length} of {activityPage.total} activity entr{activityPage.total === 1 ? "y" : "ies"}
+                      </p>
+                      <Link href="/transactions" className="flex items-center text-brand-500">
+                        View Full Ledger <Icon name="arrow-right-blue" size={18} />
+                      </Link>
+                    </>
+                  )}
                 </div>
               </section>
 

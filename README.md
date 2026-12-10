@@ -12,14 +12,14 @@ PaySplit routes a user's salary into savings wallets and transfers to other peop
 
 | Area | Behaviour |
 | --- | --- |
-| Accounts | Sign up, email verification, sign in, password reset and change (Supabase Auth). |
+| Accounts | Sign up, email verification, sign in, password reset and change (Supabase Auth). Changing the password in Settings needs the current one; a reset link allows a new password only for 15 minutes after it is opened. |
 | KYC | BVN or NIN matched to a live selfie, plus a liveness check (Dojah sandbox). Unverified users can create wallets, beneficiaries and draft rules, but cannot activate rules, receive a salary account, or move money. The server enforces this, not the UI. |
 | Collection account | A Paystack dedicated virtual account per verified user. A credit to it arrives as a signed webhook and triggers the split. |
 | Destinations | Savings wallets (optional target) and beneficiaries (bank account resolved with Paystack before saving). |
-| Split rules | Fixed amount or percentage, one rule per destination, priority 1 to 10, draft / active / paused. |
+| Split rules | Fixed amount or percentage, one rule per destination, priority 1 to 10, draft / active / paused. A rule becomes active only after the user confirms a review summary (name, destination, category, method, value, priority, and what it would take from the expected salary). |
 | Execution | Automatic on pay-in, manual "Run now" with a preview, and a daily catch-up job. One execution per salary payment, guaranteed by the database. |
 | Records | Double-entry ledger, transaction history with search, filters and pagination, per-transaction detail, receipts, CSV and printable (PDF) statements, JSON data export. |
-| Notifications | In-app and email (Resend): salary received, split result, receipt per transfer, failed transfer, KYC result, salary reminder, security alerts. |
+| Notifications | In-app and email (Resend): welcome, salary received, split result, receipt per transfer, failed transfer, KYC result, salary reminder, monthly split summary, security alerts. |
 | Admin console (`/admin`) | Separate sign-in. Overview (total, verified and unverified users, total confirmed salary), user list with search and verification filter, read-only user detail, platform-wide salary payments with filters, test salary pay-ins with a projected split before confirming, run history with the split breakdown, and admin settings. |
 
 ## How the money is kept correct
@@ -96,7 +96,7 @@ npm run dev                  # http://localhost:3000
 ```
 
 ```bash
-npm test            # 45 tests, no accounts needed (in-process Postgres + fake provider)
+npm test            # 49 tests, no accounts needed (in-process Postgres + fake provider)
 npm run typecheck
 npm run lint
 ```
@@ -141,7 +141,7 @@ The timebox favours a smaller correct slice, so these were chosen deliberately:
 - **PDF** receipts and statements are print-styled pages saved through the browser's print dialog, rather than server-generated files. CSV is generated server-side.
 - **"Run now"** splits a salary payment that has not been split yet. It never re-splits money that an earlier run left in the salary account, because the PRD requires that allocated funds are never split again and "unallocated remainder" has no natural percentage base.
 - **Fees** are zero throughout; the transaction view shows the fee line so the model is ready for them.
-- **Monthly email summary** is not sent; the per-event emails and the statement cover the same information.
+- **Monthly split summary** is sent by the first daily job of each month for the month before, to every user who received salary that month. It links to that month's statement.
 
 ## Known gaps
 

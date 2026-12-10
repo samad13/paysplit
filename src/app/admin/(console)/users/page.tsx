@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ordinal } from "@/lib/dates";
 import { KycCell, PayAction, UserCell } from "@/components/admin-ui";
 import { EyeIcon } from "@/components/icons";
 import { formatTableDate } from "@/components/transaction-table";
@@ -13,7 +14,6 @@ import { requireAdmin } from "@/server/session";
 
 export const metadata: Metadata = { title: "Manage users" };
 
-const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
 
 /** FR-30: every customer, with search and verification filter. */
 export default async function AdminUsersPage({ searchParams }: PageProps<"/admin/users">) {

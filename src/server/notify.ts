@@ -14,6 +14,8 @@ export type NotificationInput = {
     | "transfer_success"
     | "transfer_failed"
     | "upcoming_split"
+    | "welcome"
+    | "monthly_summary"
     | "security";
   title: string;
   body: string;
@@ -26,28 +28,43 @@ export type NotificationInput = {
 };
 
 /**
- * Record an in-app notification and email it. Never throws: a notification
+ * Record an in-app notification and email it. Returns true when this is a
+ * new notification, false for a repeat of the same event. Never throws: a notification
  * problem must not fail, or roll back, the money movement that caused it.
  */
-export async function notify(input: NotificationInput): Promise<void> {
+export async function notify(input: NotificationInput): Promise<boolean> {
   try {
     const [created] = await db()
       .insert(notifications)
       .values({ userId: input.userId, type: input.type, title: input.title, body: input.body, link: input.link ?? null, dedupeKey: input.dedupeKey })
       .onConflictDoNothing({ target: notifications.dedupeKey })
       .returning({ id: notifications.id });
-    if (!created) return; // already notified for this event
+    if (!created) return false; // already notified for this event
 
     const [user] = await db()
       .select({ email: profiles.email, firstName: profiles.firstName, notifyEmail: profiles.notifyEmail })
       .from(profiles)
       .where(eq(profiles.id, input.userId));
-    if (!user || (!user.notifyEmail && !input.mandatory)) return;
-
-    await sendEmail({ to: user.email, subject: input.title, firstName: user.firstName, body: input.body, link: input.link });
+    if (user && (user.notifyEmail || input.mandatory)) {
+      await sendEmail({ to: user.email, subject: input.title, firstName: user.firstName, body: input.body, link: input.link });
+    }
+    return true;
   } catch (error) {
     log("error", "notify.failed", { type: input.type, userId: input.userId, error: String(error) });
+    return false;
   }
+}
+
+/** FR-24: once per account, when the verified user is first seen. */
+export function sendWelcome(userId: string) {
+  return notify({
+    userId,
+    type: "welcome",
+    title: "Welcome to PaySplit",
+    body: "Your email is verified and your account is ready. Next, verify your identity to get your dedicated salary account, then add wallets, beneficiaries and split rules. Every salary that arrives is then split automatically.",
+    link: "/verification",
+    dedupeKey: `welcome:${userId}`,
+  });
 }
 
 async function sendEmail(mail: { to: string; subject: string; firstName: string; body: string; link?: string }) {

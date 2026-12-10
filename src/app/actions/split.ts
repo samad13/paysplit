@@ -49,9 +49,9 @@ export async function saveRule(_prev: FormState, formData: FormData): Promise<Fo
     const [clash] = await db().select({ id: splitRules.id }).from(splitRules).where(and(eq(column, destinationId), isNull(splitRules.deletedAt)));
     if (clash && clash.id !== input.id) throw new UserError("This destination already has a rule. Edit that rule instead.");
 
-    // Unverified users can save rules, but only as drafts.
+    // A new rule always starts as a draft. Activation happens only on the
+    // review screen (activateRule), after the user has confirmed the summary.
     const verified = user.kycStatus === "approved";
-    const status = input.intent === "activate" && verified ? "active" : input.intent === "activate" ? "draft" : undefined;
     const fields = {
       name: input.name,
       destinationType,
@@ -64,30 +64,37 @@ export async function saveRule(_prev: FormState, formData: FormData): Promise<Fo
     };
 
     let ruleId = input.id;
+    let wasActive = false;
     if (ruleId) {
+      const [current] = await db().select({ status: splitRules.status }).from(splitRules).where(and(eq(splitRules.id, ruleId), eq(splitRules.userId, user.id), isNull(splitRules.deletedAt)));
+      wasActive = current?.status === "active";
       const [updated] = await db()
         .update(splitRules)
-        .set(status ? { ...fields, status } : fields)
+        .set(fields)
         .where(and(eq(splitRules.id, ruleId), eq(splitRules.userId, user.id), isNull(splitRules.deletedAt)))
         .returning({ id: splitRules.id });
       if (!updated) throw new UserError("Rule not found.");
     } else {
       [{ id: ruleId }] = await db()
         .insert(splitRules)
-        .values({ userId: user.id, ...fields, status: status ?? "draft" })
+        .values({ userId: user.id, ...fields, status: "draft" })
         .returning({ id: splitRules.id });
     }
-    await audit(db(), { userId: user.id, action: input.id ? "rule.updated" : "rule.created", entityId: ruleId, metadata: { method: input.method, value, priority: input.priority, status } });
+    await audit(db(), { userId: user.id, action: input.id ? "rule.updated" : "rule.created", entityId: ruleId, metadata: { method: input.method, value, priority: input.priority } });
     revalidatePath("/", "layout");
-    redirect(input.intent === "activate" && !verified ? "/split?notice=draft" : returnPath(formData, "/split"));
+    if (input.intent === "activate" && !verified) redirect("/split?notice=draft");
+    if (input.intent === "activate" && !wasActive) {
+      // FR-16: show the summary and ask for explicit confirmation.
+      const next = returnPath(formData, "");
+      redirect(`/split?review=${ruleId}${next ? `&next=${encodeURIComponent(next)}` : ""}`);
+    }
+    redirect(returnPath(formData, "/split"));
   });
 }
 
+/** Pause a rule. Activating goes through the review screen and activateRule. */
 export async function setRuleStatus(_prev: FormState, formData: FormData): Promise<FormState> {
-  return runAction(formData, z.object({ id, status: z.enum(["active", "paused"]) }), async (user, input) => {
-    if (input.status === "active" && user.kycStatus !== "approved") {
-      throw new UserError("Complete identity verification to activate rules.");
-    }
+  return runAction(formData, z.object({ id, status: z.literal("paused") }), async (user, input) => {
     const [updated] = await db()
       .update(splitRules)
       .set({ status: input.status, updatedAt: new Date() })
@@ -96,6 +103,33 @@ export async function setRuleStatus(_prev: FormState, formData: FormData): Promi
     if (!updated) throw new UserError("Rule not found.");
     await audit(db(), { userId: user.id, action: `rule.${input.status}`, entityId: input.id });
     revalidatePath("/", "layout");
+  });
+}
+
+/**
+ * FR-16: activate a rule after the user has reviewed its summary. This is the
+ * only way a rule becomes active. It re-checks everything the review showed:
+ * identity verified, destination still there, value in range.
+ */
+export async function activateRule(_prev: FormState, formData: FormData): Promise<FormState> {
+  return runAction(formData, z.object({ id, confirm: z.literal("yes", "Confirm the summary to activate this rule") }), async (user, input) => {
+    if (user.kycStatus !== "approved") throw new UserError("Complete identity verification to activate rules. Your rule is saved as a draft.");
+    const [rule] = await db()
+      .select({ rule: splitRules, walletArchived: wallets.archivedAt, walletId: wallets.id, beneficiaryArchived: beneficiaries.archivedAt, beneficiaryId: beneficiaries.id })
+      .from(splitRules)
+      .leftJoin(wallets, eq(wallets.id, splitRules.walletId))
+      .leftJoin(beneficiaries, eq(beneficiaries.id, splitRules.beneficiaryId))
+      .where(and(eq(splitRules.id, input.id), eq(splitRules.userId, user.id), isNull(splitRules.deletedAt)));
+    if (!rule) throw new UserError("Rule not found.");
+    const destinationOk = rule.rule.destinationType === "wallet" ? rule.walletId && !rule.walletArchived : rule.beneficiaryId && !rule.beneficiaryArchived;
+    if (!destinationOk) throw new UserError("This rule's destination was removed. Edit the rule and choose another one.");
+    const max = rule.rule.method === "fixed" ? MAX_AMOUNT_MINOR : BPS_SCALE;
+    if (!rule.rule.name.trim() || rule.rule.value <= 0 || rule.rule.value > max) throw new UserError("This rule has a missing or invalid value. Edit it before activating.");
+
+    await db().update(splitRules).set({ status: "active", updatedAt: new Date() }).where(eq(splitRules.id, input.id));
+    await audit(db(), { userId: user.id, action: "rule.active", entityId: input.id, metadata: { confirmedReview: true } });
+    revalidatePath("/", "layout");
+    redirect(returnPath(formData, "/split?notice=activated"));
   });
 }
 
