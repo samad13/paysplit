@@ -38,7 +38,7 @@ export default async function NewAdminPayInPage({ searchParams }: PageProps<"/ad
       <PageHeader
         title="Send test salary"
         crumbs={[["Dashboard", "/admin"], ["Manage Users", "/admin/users"], [fullName(user), `/admin/users/${user.id}`], ["Pay salary"]]}
-        description="A signed test pay-in goes through the same webhook handler the payment provider calls, then the user's split runs exactly as it would for a real salary. No real money moves."
+        description="A signed test pay-in goes through the same webhook handler the payment provider calls, then the user's split runs exactly as it would for a real salary."
       />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,24rem)_1fr]">

@@ -18,7 +18,6 @@ export default function AdminAuthLayout({ children }: LayoutProps<"/admin">) {
         </main>
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-6 py-5 text-xs sm:px-7">
           <p className="text-ink">Paysplit {new Date().getFullYear()}</p>
-          <p className="text-muted">Sandbox environment. No real money moves.</p>
         </footer>
       </div>
     </div>

@@ -2,7 +2,7 @@
 
 PaySplit routes a user's salary into savings wallets and transfers to other people, using rules the user sets once. Each user gets a dedicated collection account; when salary lands in it, the rules run automatically.
 
-> Sandbox build for the Talent Nation Full Stack assessment. Every integration runs in test mode. No real money moves.
+> Built for the Talent Nation Full Stack assessment. Every integration runs in test mode.
 
 - **Live URL:** _add after deploying_
 - **Demo video:** _add link_
@@ -86,7 +86,7 @@ Requires Node 20.9+. You need four free accounts; none needs a card.
 1. **Supabase** — create a project. Copy the project URL and anon key (Settings → API) and the *transaction pooler* connection string (Settings → Database). Under Authentication → URL Configuration set the Site URL to `http://localhost:3000` and add `http://localhost:3000/auth/confirm` as a redirect URL. Keep "Confirm email" on.
 2. **Paystack** — create an account and stay in **test mode**. Copy the test secret key. In Settings → Preferences turn **off** "Confirm transfers before sending" (OTP), or API transfers will wait forever. Set the webhook URL to `https://<your-host>/api/webhooks/paystack`.
 3. **Dojah** — create a sandbox app; copy the App ID and secret key.
-4. **Resend** — create an API key. (Optional locally; without it emails are skipped and logged.)
+4. **Resend** — create an API key. (Optional locally; without it emails are skipped and logged.) Set `SUPPORT_EMAIL` to the address that should receive the public Contact page's messages; without it the form says it cannot send.
 
 ```bash
 npm install

@@ -80,7 +80,6 @@ async function sendEmail(mail: { to: string; subject: string; firstName: string;
       <p>Hi ${escapeHtml(mail.firstName || "there")},</p>
       <p>${escapeHtml(mail.body)}</p>
       <p><a href="${url}" style="display:inline-block;background:#0b5d4b;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open PaySplit</a></p>
-      <p style="color:#64748b;font-size:12px">This is a sandbox environment. No real money moves.</p>
     </div>`;
 
   const response = await fetch("https://api.resend.com/emails", {
@@ -90,6 +89,40 @@ async function sendEmail(mail: { to: string; subject: string; firstName: string;
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) log("warn", "email.failed", { status: response.status });
+}
+
+/**
+ * A message from the public contact form, emailed to SUPPORT_EMAIL with the
+ * sender as reply-to. Returns false when email is not configured or Resend
+ * refuses, so the form can say so instead of pretending it was sent.
+ */
+export async function sendContactMessage(message: { name: string; email: string; body: string }): Promise<boolean> {
+  const { RESEND_API_KEY, EMAIL_FROM, SUPPORT_EMAIL } = env();
+  if (!RESEND_API_KEY || !SUPPORT_EMAIL) {
+    log("warn", "contact.unavailable", { reason: !RESEND_API_KEY ? "RESEND_API_KEY not set" : "SUPPORT_EMAIL not set" });
+    return false;
+  }
+  const html = `
+    <div style="font-family:system-ui,Segoe UI,sans-serif;max-width:560px;margin:auto;color:#0f172a">
+      <p style="font-weight:700;font-size:18px;color:#33a7f5">PaySplit contact form</p>
+      <p><strong>From:</strong> ${escapeHtml(message.name)} &lt;${escapeHtml(message.email)}&gt;</p>
+      <p style="white-space:pre-wrap">${escapeHtml(message.body)}</p>
+    </div>`;
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: EMAIL_FROM,
+      to: [SUPPORT_EMAIL],
+      reply_to: message.email,
+      subject: `Contact form: ${message.name}`.slice(0, 120),
+      html,
+      text: `From: ${message.name} <${message.email}>\n\n${message.body}`,
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) log("warn", "contact.failed", { status: response.status });
+  return response.ok;
 }
 
 function escapeHtml(value: string) {

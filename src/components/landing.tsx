@@ -1,14 +1,19 @@
 import Image from "next/image";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { Icon } from "./ui";
 
+const NAV = [
+  { href: "/#how", label: "About PaySplit", key: "about" },
+  { href: "/blog", label: "Blog", key: "blog" },
+  { href: "/contact", label: "Contact", key: "contact" },
+] as const;
+
 /**
- * The public landing hero. The sign-in and sign-up dialogs are drawn over it,
- * so it is also rendered (inert and blurred) behind every auth page.
+ * The dark background and top bar shared by the public pages: the landing
+ * hero, Blog and Contact.
  */
-export function Landing({ inert = false }: { inert?: boolean }) {
-  // Behind an auth dialog the dialog is the page's main landmark, not this.
-  const Main = inert ? "div" : "main";
+export function MarketingShell({ children, inert = false, active }: { children: ReactNode; inert?: boolean; active?: (typeof NAV)[number]["key"] }) {
   return (
     <div
       inert={inert}
@@ -19,13 +24,17 @@ export function Landing({ inert = false }: { inert?: boolean }) {
           "radial-gradient(700px 500px at 18% 75%, rgb(51 167 245 / 0.28), transparent 70%), radial-gradient(600px 420px at 80% 105%, rgb(51 167 245 / 0.18), transparent 70%), linear-gradient(180deg, #05080c, #0c1219 60%, #121212)",
       }}
     >
-      <header className="relative z-10 mx-auto flex w-full max-w-360 items-center justify-between gap-4 px-4 py-5 sm:px-9">
+      <header className="relative z-10 mx-auto flex w-full max-w-360 flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-9">
         <Link href="/" className="flex items-center gap-2 text-base font-medium">
           <Icon name="logo" size={22} />
           Paysplit
         </Link>
-        <nav aria-label="Main" className="hidden gap-8 text-sm text-white/80 md:flex">
-          <a href="#how" className="hover:text-white">About PaySplit</a>
+        <nav aria-label="Main" className="order-last flex w-full justify-center gap-8 text-sm text-white/80 md:order-none md:w-auto">
+          {NAV.map((link) => (
+            <Link key={link.key} href={link.href} aria-current={active === link.key ? "page" : undefined} className={active === link.key ? "text-white" : "hover:text-white"}>
+              {link.label}
+            </Link>
+          ))}
         </nav>
         <div className="flex items-center gap-4 text-sm">
           <Link href="/login" className="flex items-center gap-1 hover:text-brand-300">
@@ -36,7 +45,20 @@ export function Landing({ inert = false }: { inert?: boolean }) {
           </Link>
         </div>
       </header>
+      {children}
+    </div>
+  );
+}
 
+/**
+ * The public landing hero. The sign-in and sign-up dialogs are drawn over it,
+ * so it is also rendered (inert and blurred) behind every auth page.
+ */
+export function Landing({ inert = false }: { inert?: boolean }) {
+  // Behind an auth dialog the dialog is the page's main landmark, not this.
+  const Main = inert ? "div" : "main";
+  return (
+    <MarketingShell inert={inert}>
       <Main className="relative mx-auto grid w-full max-w-360 flex-1 items-center gap-10 px-4 pb-16 sm:px-9 lg:grid-cols-[minmax(0,32rem)_1fr]">
         <div className="pt-10 lg:pt-0">
           <h1 className="font-display text-[44px] leading-[1.05] font-normal tracking-tight sm:text-[60px]">
@@ -62,8 +84,6 @@ export function Landing({ inert = false }: { inert?: boolean }) {
           <div className="mx-auto h-1.5 w-1/4 rounded-b-md bg-[#0d0e10]" />
         </div>
       </Main>
-
-      <p className="relative pb-5 text-center text-xs text-white/40">Sandbox environment. No real money moves.</p>
-    </div>
+    </MarketingShell>
   );
 }

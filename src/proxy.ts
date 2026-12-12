@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/signup", "/forgot-password", "/auth", "/admin/login", "/admin/forgot-password"];
+const PUBLIC_PATHS = ["/login", "/signup", "/forgot-password", "/auth", "/admin/login", "/admin/forgot-password", "/blog", "/contact"];
 
 /**
  * Keeps the Supabase session cookie fresh and bounces signed-out visitors to

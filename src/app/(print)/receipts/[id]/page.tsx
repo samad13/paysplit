@@ -35,7 +35,7 @@ export default async function ReceiptPage({ params }: PageProps<"/receipts/[id]"
           ]}
         />
       </div>
-      <p className="mt-8 text-xs text-muted">Generated from PaySplit&apos;s ledger. Sandbox environment: this is a test transaction and no real money moved.</p>
+      <p className="mt-8 text-xs text-muted">Generated from PaySplit&apos;s ledger.</p>
     </article>
   );
 }

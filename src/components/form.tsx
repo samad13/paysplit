@@ -105,6 +105,15 @@ export function Field({ label, name, hint, ...input }: FieldShell & ComponentPro
   );
 }
 
+export function TextAreaField({ label, name, hint, ...textarea }: FieldShell & ComponentProps<"textarea">) {
+  const { id, error, describedBy } = useField(name);
+  return (
+    <FieldFrame id={id} label={label} hint={hint} error={error}>
+      <textarea id={id} name={name} className="input h-auto min-h-32 py-3" aria-invalid={error ? true : undefined} aria-describedby={describedBy} {...textarea} />
+    </FieldFrame>
+  );
+}
+
 /** A password input with a show/hide eye button. */
 export function PasswordField({ label, name, hint, ...input }: FieldShell & Omit<ComponentProps<"input">, "type">) {
   const { id, error, describedBy } = useField(name);

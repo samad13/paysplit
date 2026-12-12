@@ -75,7 +75,7 @@ export default async function StatementPage({ searchParams }: PageProps<"/statem
         </table>
       )}
       <p className="mt-8 text-xs text-muted">
-        Only successful transactions change a balance. Pending, failed and reversed items are listed for completeness. Sandbox environment: no real money moved.
+        Only successful transactions change a balance. Pending, failed and reversed items are listed for completeness.
       </p>
     </article>
   );
