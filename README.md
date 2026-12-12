@@ -12,7 +12,7 @@ PaySplit routes a user's salary into savings wallets and transfers to other peop
 
 | Area | Behaviour |
 | --- | --- |
-| Accounts | Sign up, email verification, sign in, password reset and change (Supabase Auth). Changing the password in Settings needs the current one; a reset link allows a new password only for 15 minutes after it is opened. |
+| Accounts | Sign up, email verification, sign in, password reset and change (Supabase Auth). Changing the password in Settings needs the current one; a reset link allows a new password only for 15 minutes after it is opened. Profile photo: uploaded from Settings, re-encoded on the server as a 256 px square WebP (which also strips metadata such as GPS location), kept in Postgres and served only to its owner and admins. |
 | KYC | BVN or NIN matched to a live selfie, plus a liveness check (Dojah sandbox). Unverified users can create wallets, beneficiaries and draft rules, but cannot activate rules, receive a salary account, or move money. The server enforces this, not the UI. |
 | Collection account | A Paystack dedicated virtual account per verified user. A credit to it arrives as a signed webhook and triggers the split. |
 | Destinations | Savings wallets (optional target) and beneficiaries (bank account resolved with Paystack before saving). |

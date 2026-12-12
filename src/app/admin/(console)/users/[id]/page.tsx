@@ -5,12 +5,13 @@ import { fullName, PayAction, RunResultBadge } from "@/components/admin-ui";
 import { WalletTile, walletTint } from "@/components/destinations";
 import { describeRule } from "@/components/rule-summary";
 import { formatTableDate, TransactionTable } from "@/components/transaction-table";
-import { Badge, DetailList, EmptyState, FilterTabs, MetricCard, PageHeader, Pagination, Panel, ProgressBar, Section, SearchBox, Sheet, StatusBadge } from "@/components/ui";
+import { Avatar, Badge, DetailList, EmptyState, FilterTabs, MetricCard, PageHeader, Pagination, Panel, ProgressBar, Section, SearchBox, Sheet, StatusBadge } from "@/components/ui";
 import { maskAccount } from "@/lib/constants";
 import { formatDate, ordinal } from "@/lib/dates";
 import { parseAdminQuery, withQuery } from "@/lib/filters";
 import { formatMoney } from "@/lib/money";
 import { getAdminRuns, getAdminUser } from "@/server/admin";
+import { photoUrl } from "@/server/photos";
 import { env } from "@/server/env";
 import { getBeneficiaries, getCategoryMap, getExecutions, getLatestKycAttempt, getRules, getTransactions, getWallets } from "@/server/queries";
 import { requireAdmin } from "@/server/session";
@@ -50,9 +51,7 @@ export default async function AdminUserPage({ params, searchParams }: PageProps<
 
       <section aria-label="User" className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-linear-to-b from-panel to-surface p-5 sm:p-7">
         <div className="flex min-w-0 items-center gap-4">
-          <span aria-hidden className="flex size-[72px] shrink-0 items-center justify-center rounded-full border-4 border-white bg-ink text-2xl font-medium text-white shadow">
-            {(user.firstName[0] ?? user.email[0]).toUpperCase()}
-          </span>
+          <Avatar name={user.firstName || user.email} src={photoUrl(user)} className="size-[72px] border-4 border-white text-2xl shadow" initialClassName="bg-ink font-medium text-white" />
           <div className="min-w-0">
             <p className="flex flex-wrap items-center gap-2 text-[28px] leading-9 text-ink">
               {fullName(user)} {user.kycStatus === "approved" ? <Badge tone="good">Verified</Badge> : <StatusBadge status={user.kycStatus} />}

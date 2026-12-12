@@ -1,18 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { retryAccountProvisioning } from "@/app/actions/account";
+import { dismissNotification, openNotification, retryAccountProvisioning } from "@/app/actions/account";
 import { CashFlowChart } from "@/components/dashboard/cash-flow-chart";
 import { SalaryBalance } from "@/components/dashboard/salary-balance";
 import { SETUP_STEPS, SetupChecklist, type SetupStep, WelcomeDialog } from "@/components/dashboard/setup-dialogs";
 import { ActionButton } from "@/components/form";
+import { ArrowRightIcon } from "@/components/icons";
 import Image from "next/image";
 import { Badge, Icon, Notice, StatusBadge } from "@/components/ui";
 import { greeting, longDateParts, monthLabel, monthLabelLong, formatShortDate, nextSalaryDate } from "@/lib/dates";
 import { accentOf, categoryIcon } from "@/lib/constants";
 import { formatMoney } from "@/lib/money";
 import type { Transaction } from "@/server/db/schema";
-import { getBeneficiaries, getDashboard, getMonthlyFlow, getNotifications, getTransactions } from "@/server/queries";
+import { getBeneficiaries, getDashboard, getLatestUnreadNotification, getMonthlyFlow, getTransactions } from "@/server/queries";
 import { requireUser } from "@/server/session";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -39,10 +40,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const setup = SETUP_STEPS.find((s) => s === query.setup) as SetupStep | undefined;
 
   const user = await requireUser();
-  const [data, flow, latest, activityPage, beneficiaryList] = await Promise.all([
+  const [data, flow, notification, activityPage, beneficiaryList] = await Promise.all([
     getDashboard(user.id),
     getMonthlyFlow(user.id, range),
-    getNotifications(user.id, 1),
+    getLatestUnreadNotification(user.id),
     getTransactions(user.id, { type: ACTIVITY_FILTERS[activity].type }, 1, 5),
     getBeneficiaries(user.id),
   ]);
@@ -55,7 +56,6 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const lastMonth = flow.at(-2);
   const salaryChange = lastMonth && lastMonth.salaryMinor > 0 ? Math.round(((month.salaryMinor - lastMonth.salaryMinor) / lastMonth.salaryMinor) * 100) : null;
   const [weekday, date] = longDateParts();
-  const notification = latest[0];
   const lastSplit = data.executions[0];
   const activeAccount = account?.status === "active" && account.accountNumber ? { accountNumber: account.accountNumber, accountName: account.accountName ?? "", bankName: account.bankName ?? "" } : null;
 
@@ -80,7 +80,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         }}
       >
         <div className="relative mx-auto flex min-h-[341px] max-w-360 items-end px-4 pt-24 pb-5 sm:px-9">
-          {notification && <NotificationStack title={notification.title} body={notification.body} link={notification.link ?? "/notifications"} />}
+          {notification && <NotificationStack id={notification.id} title={notification.title} body={notification.body} />}
 
           <div className="relative flex w-full flex-wrap items-end justify-between gap-6">
             <div className="space-y-3">
@@ -108,14 +108,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       <div className="mx-auto max-w-360">
         {/* Things the user has to act on before money can move. */}
         <div className="space-y-3 px-4 pt-5 empty:hidden sm:px-9">
-          {!verified && (
-            <Notice
-              title={user.kycStatus === "not_started" ? "Verify your identity to start splitting" : "Your identity verification needs attention"}
-              action={<Link className="btn btn-primary btn-sm" href="/verification">{user.kycStatus === "not_started" ? "Start verification" : "Continue"}</Link>}
-            >
-              You can set up wallets, beneficiaries and draft rules now. Receiving salary and sending money unlock once you are verified.
-            </Notice>
-          )}
+          {!verified && <OnboardingCard status={user.kycStatus} />}
           {verified && account?.status === "failed" && (
             <Notice tone="bad" title="We could not set up your salary account" action={<ActionButton action={retryAccountProvisioning} variant="primary">Try again</ActionButton>}>
               {account.failureReason ?? "The payment provider did not respond."} Trying again is safe, but may not succeed straight away.
@@ -327,9 +320,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                 ) : (
                 <div className="overflow-x-auto rounded-md border border-line bg-surface">
                   {activityPage.rows.length === 0 ? (
-                    <p className="px-4 py-10 text-center text-sm text-muted">
-                      {activity === "all" ? "Salary you receive and every movement out of it will be listed here." : "Nothing here yet."}
-                    </p>
+                    <div className="px-4 py-12 text-center">
+                      <p className="text-lg text-ink">No activity yet</p>
+                      <p className="mt-1 text-sm text-muted">{activity === "all" ? "Activities will be displayed here." : "Nothing of this type yet."}</p>
+                    </div>
                   ) : (
                     <table className="w-full min-w-[640px] text-left text-sm">
                       <caption className="sr-only">Recent activity</caption>
@@ -406,9 +400,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                   </Link>
                 </div>
                 {data.wallets.length === 0 ? (
-                  <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-md bg-surface p-6 text-center text-sm text-muted">
-                    <p>Wallets hold the part of your salary you set aside.</p>
-                    <Link href="/wallets?new=1" className="btn btn-primary btn-sm">Create a wallet</Link>
+                  <div className="flex flex-1 flex-col items-center justify-center rounded-md p-6 text-center">
+                    <p className="text-lg text-ink">No wallet yet</p>
+                    <p className="mt-1 max-w-56 text-sm text-ink">You have no wallet to display yet. Create a wallet</p>
+                    <Link href="/wallets?new=1" className="btn btn-primary btn-sm mt-3">Create Wallet</Link>
                   </div>
                 ) : (
                   <ul className="flex flex-col">
@@ -534,7 +529,33 @@ function SalaryGauge({ salary, wallets, beneficiaries, remaining }: { salary: nu
   );
 }
 
-function NotificationStack({ title, body, link }: { title: string; body: string; link: string }) {
+/** "Complete Onboarding": the design's card for anyone not yet verified. */
+function OnboardingCard({ status }: { status: string }) {
+  const text: Record<string, string> = {
+    pending_review: "Your verification is being reviewed. Splitting and your dedicated account number unlock once it is approved.",
+    action_required: "Your verification needs another look. Finish it to unlock splitting and get a dedicated account number.",
+    rejected: "Your verification was not approved. Try again to unlock splitting and get a dedicated account number.",
+  };
+  const reviewing = status === "pending_review";
+  return (
+    <section aria-labelledby="onboarding-title" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-brand-300 bg-linear-to-r from-surface to-brand-tint px-5 py-5">
+      <div className="flex min-w-0 items-center gap-4">
+        <Image src="/figma/onboarding.png" alt="" width={38} height={48} className="shrink-0" />
+        <div className="min-w-0">
+          <h2 id="onboarding-title" className="w-fit bg-linear-to-r from-brand-500 to-[#0b3f6b] bg-clip-text text-base font-semibold text-transparent">
+            Complete Onboarding
+          </h2>
+          <p className="text-sm text-ink">{text[status] ?? "Verify your account to unlock splitting and get a dedicated account number"}</p>
+        </div>
+      </div>
+      <Link className="btn btn-primary h-[60px] px-5" href="/verification">
+        {reviewing ? "View verification" : "Complete Onboarding"} <ArrowRightIcon size={18} />
+      </Link>
+    </section>
+  );
+}
+
+function NotificationStack({ id, title, body }: { id: string; title: string; body: string }) {
   const glow = "radial-gradient(180px 160px at 24% 81%, rgb(51 167 245 / 0.23), rgb(51 167 245 / 0.17) 45%, transparent)";
   return (
     <div className="absolute top-[98px] left-[calc(50%-162px)] hidden h-[415px] w-[469px] lg:block">
@@ -546,9 +567,20 @@ function NotificationStack({ title, body, link }: { title: string; body: string;
             <Icon name="notification-white" size={14} />
             Notification
           </span>
-          <Link href={link} className="flex items-center gap-1 text-brand-500">
-            View <Icon name="arrow-right-blue-sm" size={14} />
-          </Link>
+          <span className="flex items-center gap-3">
+            <form action={openNotification}>
+              <input type="hidden" name="id" value={id} />
+              <button type="submit" className="flex cursor-pointer items-center gap-1 text-brand-500">
+                View <Icon name="arrow-right-blue-sm" size={14} />
+              </button>
+            </form>
+            <form action={dismissNotification}>
+              <input type="hidden" name="id" value={id} />
+              <button type="submit" aria-label="Dismiss notification" title="Dismiss" className="flex size-6 cursor-pointer items-center justify-center rounded-full text-lg leading-none text-gray-400 hover:bg-white/10 hover:text-white">
+                ×
+              </button>
+            </form>
+          </span>
         </div>
         <div>
           <p className="line-clamp-2 text-lg leading-[27px] text-white">{title}</p>

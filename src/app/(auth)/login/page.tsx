@@ -27,7 +27,9 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           <Link className="text-brand-600 hover:underline" href="/forgot-password">Forgot password</Link>
         </div>
         <FormMessage />
-        <SubmitButton className="mt-3 h-12 w-full">Confirm</SubmitButton>
+        <div className="-mx-5 mt-4 border-t border-line px-5 pt-5 sm:-mx-6 sm:px-6">
+          <SubmitButton className="h-12 w-full">Confirm</SubmitButton>
+        </div>
       </ActionForm>
       <p className="mt-5 text-center text-xs text-muted">
         Don&apos;t have an account? <Link className="text-brand-600 hover:underline" href="/signup">Create One</Link>

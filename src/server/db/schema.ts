@@ -4,6 +4,7 @@ import {
   bigserial,
   boolean,
   check,
+  customType,
   index,
   integer,
   jsonb,
@@ -20,6 +21,7 @@ import {
 const money = (name: string) => bigint(name, { mode: "number" });
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const ts = (name: string) => timestamp(name, { withTimezone: true });
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 
 export const kycStatus = pgEnum("kyc_status", [
   "not_started",
@@ -80,7 +82,17 @@ export const profiles = pgTable("profiles", {
   kycStatus: kycStatus("kyc_status").notNull().default("not_started"),
   notifyEmail: boolean("notify_email").notNull().default(true),
   role: userRole("role").notNull().default("customer"),
+  /** When the profile photo last changed (null: no photo). Also versions the photo URL. */
+  photoUpdatedAt: ts("photo_updated_at"),
   createdAt: createdAt(),
+});
+
+/** The profile photo, already resized and stripped of metadata (see server/photos.ts). */
+export const profilePhotos = pgTable("profile_photos", {
+  userId: uuid("user_id").primaryKey().references(() => profiles.id),
+  contentType: text("content_type").notNull(),
+  data: bytea("data").notNull(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
 });
 
 export const kycVerifications = pgTable(

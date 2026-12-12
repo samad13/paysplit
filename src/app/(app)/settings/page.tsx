@@ -1,16 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { saveIncome, saveNotifications, saveProfile } from "@/app/actions/account";
+import { deleteProfilePhoto, saveIncome, saveNotifications, saveProfile, uploadProfilePhoto } from "@/app/actions/account";
 import { changePassword, signOut } from "@/app/actions/auth";
 import { CopyButton } from "@/components/client-bits";
 import { WalletTile, walletTint } from "@/components/destinations";
 import { ActionForm, Field, FormMessage, PasswordField, SubmitButton } from "@/components/form";
 import { ChevronRightIcon, ShieldIcon } from "@/components/icons";
 import { IncomeFields } from "@/components/income-fields";
-import { Modal, ModalActions, PageHeader, StatusBadge } from "@/components/ui";
+import { PhotoUpload } from "@/components/photo-upload";
+import { SignOutButton } from "@/components/sign-out";
+import { Avatar, Modal, ModalActions, PageHeader, StatusBadge } from "@/components/ui";
+import { formatDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
-import { getCollectionAccount, getWallets } from "@/server/queries";
+import { photoUrl } from "@/server/photos";
+import { getCollectionAccount, getPasswordUpdatedAt, getWallets } from "@/server/queries";
 import { requireUser } from "@/server/session";
 
 export const metadata: Metadata = { title: "Profile & Setting" };
@@ -43,7 +47,7 @@ function Toggle({ name, label, defaultChecked, disabled }: { name?: string; labe
 export default async function SettingsPage({ searchParams }: PageProps<"/settings">) {
   const user = await requireUser();
   const query = await searchParams;
-  const [account, wallets] = await Promise.all([getCollectionAccount(user.id), getWallets(user.id)]);
+  const [account, wallets, passwordUpdatedAt] = await Promise.all([getCollectionAccount(user.id), getWallets(user.id), getPasswordUpdatedAt(user)]);
   const verified = user.kycStatus === "approved";
   const fullName = `${user.firstName} ${user.lastName}`.trim() || user.email;
   const accountId = `PS${user.id.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
@@ -59,12 +63,12 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
         <div className="flex flex-col gap-3">
           <section aria-label="Your profile" className="rounded-xl bg-linear-to-b from-brand-tint to-panel p-4">
             <div className="flex items-center gap-3">
-              <span aria-hidden className="flex size-12 items-center justify-center rounded-full border-2 border-white bg-ink text-lg font-medium text-white shadow">
-                {(user.firstName[0] ?? user.email[0]).toUpperCase()}
-              </span>
+              <Avatar name={user.firstName || user.email} src={photoUrl(user)} className="size-14 border-2 border-white text-lg shadow" initialClassName="bg-ink font-medium text-white" />
               <div className="min-w-0">
                 <p className="truncate text-xl">{fullName}</p>
-                <StatusBadge status={user.kycStatus} />
+                <Link href="/verification" aria-label={`Verification: ${user.kycStatus.replace("_", " ")}. ${verified ? "View" : "Complete"} verification`} className="inline-block rounded-full hover:opacity-80">
+                  <StatusBadge status={user.kycStatus} />
+                </Link>
               </div>
             </div>
             <dl className="mt-5 space-y-2 text-sm">
@@ -77,9 +81,12 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
                 <dd>{memberSince}</dd>
               </div>
             </dl>
-            <Link className="btn btn-outline mt-4 h-11 w-full" href="/verification">
-              <ShieldIcon size={16} /> {verified ? "View verification" : "Complete verification"}
-            </Link>
+            <PhotoUpload hasPhoto={user.photoUpdatedAt !== null} uploadAction={uploadProfilePhoto} removeAction={deleteProfilePhoto} />
+            {!verified && (
+              <Link className="btn btn-outline h-11 w-full" href="/verification">
+                <ShieldIcon size={16} /> Complete verification
+              </Link>
+            )}
           </section>
 
           <Group title="Account Details" id="account-details">
@@ -131,9 +138,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
               <p className="text-xs text-muted">Download everything we hold about you, or sign out of this device.</p>
               <div className="flex flex-wrap gap-2">
                 <a className="btn btn-secondary btn-sm" href="/api/export">Download my data</a>
-                <form action={signOut}>
-                  <button className="btn btn-secondary btn-sm">Sign out</button>
-                </form>
+                <SignOutButton action={signOut} className="btn btn-secondary btn-sm" />
               </div>
             </Card>
           </Group>
@@ -203,7 +208,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
             <Card className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-sm">Password</p>
-                <p className="text-xs text-muted">Use at least 8 characters with upper and lower case and a number.</p>
+                <p className="text-xs text-muted">Last updated {formatDate(passwordUpdatedAt)}</p>
               </div>
               <Link className="btn btn-outline h-10 text-sm" href="/settings?password=1" scroll={false}>Change password</Link>
             </Card>

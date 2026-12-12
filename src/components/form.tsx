@@ -2,7 +2,7 @@
 
 import { createContext, startTransition, use, useActionState, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { initialFormState, type FormState } from "@/lib/form";
-import { EyeIcon, EyeOffIcon } from "./icons";
+import { CloseIcon, EyeIcon, EyeOffIcon } from "./icons";
 
 type Action = (prev: FormState, formData: FormData) => Promise<FormState>;
 const FormContext = createContext<{ state: FormState; pending: boolean }>({ state: initialFormState, pending: false });
@@ -171,15 +171,19 @@ export function ActionButton({
       {Object.entries(fields ?? {}).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
-      <SubmitButton
-        variant={variant}
-        className={small ? "btn-sm" : ""}
-        onClick={(event) => {
-          if (confirm && !window.confirm(confirm)) event.preventDefault();
-        }}
-      >
-        {children}
-      </SubmitButton>
+      {confirm ? (
+        <ConfirmDialog message={confirm} confirmLabel={children} danger={variant === "danger"}>
+          {(open) => (
+            <button type="button" onClick={open} className={`btn btn-${variant} ${small ? "btn-sm" : ""}`}>
+              {children}
+            </button>
+          )}
+        </ConfirmDialog>
+      ) : (
+        <SubmitButton variant={variant} className={small ? "btn-sm" : ""}>
+          {children}
+        </SubmitButton>
+      )}
       <InlineResult />
     </ActionForm>
   );
@@ -213,21 +217,23 @@ export function IconActionButton({
 
 function IconSubmit({ label, confirm, tone, children }: { label: string; confirm?: string; tone: "default" | "danger"; children: ReactNode }) {
   const { state, pending } = useFormState();
+  const className = `cursor-pointer rounded p-1 disabled:opacity-50 ${tone === "danger" ? "text-[#e5484d] hover:bg-bad-bg" : "text-ink hover:bg-panel"}`;
   return (
     <>
-      <button
-        type="submit"
-        aria-label={label}
-        title={state.error ?? label}
-        disabled={pending}
-        aria-busy={pending}
-        className={`cursor-pointer rounded p-1 disabled:opacity-50 ${tone === "danger" ? "text-[#e5484d] hover:bg-bad-bg" : "text-ink hover:bg-panel"}`}
-        onClick={(event) => {
-          if (confirm && !window.confirm(confirm)) event.preventDefault();
-        }}
-      >
-        {children}
-      </button>
+      {confirm ? (
+        // "Delete pupy1" -> confirm button "Delete"
+        <ConfirmDialog message={confirm} confirmLabel={label.split(" ")[0]} danger={tone === "danger"}>
+          {(open) => (
+            <button type="button" aria-label={label} title={state.error ?? label} disabled={pending} aria-busy={pending} className={className} onClick={open}>
+              {children}
+            </button>
+          )}
+        </ConfirmDialog>
+      ) : (
+        <button type="submit" aria-label={label} title={state.error ?? label} disabled={pending} aria-busy={pending} className={className}>
+          {children}
+        </button>
+      )}
       {state.error && <span role="alert" className="max-w-40 self-center text-[11px] leading-tight text-red-700">{state.error}</span>}
     </>
   );
@@ -240,5 +246,76 @@ function InlineResult() {
     <span role={state.error ? "alert" : "status"} className={`max-w-xs text-xs ${state.error ? "text-red-700" : "text-brand-700"}`}>
       {state.error ?? state.message}
     </span>
+  );
+}
+
+/**
+ * An in-app "are you sure?" step for destructive row actions, in place of the
+ * browser's confirm box. It sits inside the action's form, so its confirm
+ * button submits that form; it closes once the action has answered.
+ */
+function ConfirmDialog({
+  message,
+  confirmLabel,
+  danger,
+  children,
+}: {
+  message: string;
+  confirmLabel: ReactNode;
+  danger: boolean;
+  children: (open: () => void) => ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const { state, pending } = useFormState();
+  const [isOpen, setOpen] = useState(false);
+  const [answered, setAnswered] = useState(state);
+  if (answered !== state) {
+    // The action has answered: close; any error shows next to the row button.
+    setAnswered(state);
+    setOpen(false);
+  }
+  const open = () => setOpen(true);
+  const close = () => setOpen(false);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (isOpen && !dialog.open) dialog.showModal();
+    if (!isOpen && dialog.open) dialog.close();
+  }, [isOpen]);
+
+  return (
+    <>
+      {children(open)}
+      <dialog
+        ref={ref}
+        aria-labelledby={titleId}
+        onClose={close}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) close(); // a click on the backdrop
+        }}
+        className="m-auto w-[calc(100%-2rem)] max-w-[420px] overflow-hidden rounded-xl bg-surface p-0 text-left shadow-2xl backdrop:bg-black/45 backdrop:backdrop-blur-[2px]"
+      >
+        <div className="relative">
+          <div aria-hidden className="absolute inset-x-0 top-0 h-28 bg-[radial-gradient(120%_100%_at_50%_0%,#eef0f2_0%,#f7f8f9_45%,transparent_75%)]" />
+          <button type="button" onClick={close} aria-label="Close" className="absolute top-4 right-4 z-10 cursor-pointer rounded-full p-1 text-muted hover:bg-panel hover:text-ink">
+            <CloseIcon size={18} />
+          </button>
+          <div className="relative px-5 pt-7 pb-5 sm:px-6">
+            <h2 id={titleId} className="text-center text-lg font-medium text-ink">Are you sure?</h2>
+            <p className="mt-2 text-center text-sm text-muted">{message}</p>
+            <div className="-mx-5 mt-6 grid grid-cols-2 gap-3 border-t border-line px-5 pt-5 sm:-mx-6 sm:px-6">
+              <button type="button" onClick={close} className="btn btn-secondary w-full" autoFocus>
+                Cancel
+              </button>
+              <SubmitButton variant={danger ? "danger" : "primary"} className="w-full">
+                {pending ? "Working..." : confirmLabel}
+              </SubmitButton>
+            </div>
+          </div>
+        </div>
+      </dialog>
+    </>
   );
 }

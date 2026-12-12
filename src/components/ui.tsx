@@ -304,3 +304,19 @@ export function Drawer({ title, closeHref, children, footer }: { title: string; 
     </div>
   );
 }
+
+/**
+ * The user's profile photo, or their initial on a coloured circle when there
+ * is none. Decorative: the name is always shown beside it.
+ */
+export function Avatar({ name, src, className = "", initialClassName = "bg-brand-500 text-white" }: { name: string; src: string | null; className?: string; initialClassName?: string }) {
+  if (src) {
+    // eslint-disable-next-line @next/next/no-img-element -- a private, per-user image behind a session check; next/image's optimiser would fetch it without the user's cookie
+    return <img src={src} alt="" aria-hidden className={`shrink-0 rounded-full object-cover ${className}`} />;
+  }
+  return (
+    <span aria-hidden className={`flex shrink-0 items-center justify-center rounded-full font-semibold ${initialClassName} ${className}`}>
+      {(name.trim()[0] ?? "?").toUpperCase()}
+    </span>
+  );
+}

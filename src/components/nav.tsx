@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef } from "react";
 import { signOut } from "@/app/actions/auth";
+import { CopyButton } from "./client-bits";
+import { ProfileMenu } from "./profile-menu";
 import { Icon } from "./ui";
+
+type NavAccount = { accountNumber: string; accountName: string; bankName: string };
 
 const LINKS = [
   { href: "/dashboard", label: "Dashboard", match: ["/dashboard"] },
@@ -15,16 +18,23 @@ const LINKS = [
 
 const iconButton = "flex size-10 shrink-0 items-center justify-center rounded-sm border border-line hover:bg-panel";
 
-export function AppNav({ firstName, unread }: { firstName: string; unread: number }) {
+export function AppNav({
+  firstName,
+  fullName,
+  photo,
+  unread,
+  verified,
+  account,
+}: {
+  firstName: string;
+  fullName: string;
+  photo: string | null;
+  unread: number;
+  verified: boolean;
+  account: NavAccount | null;
+}) {
   const pathname = usePathname();
   const isActive = (match: string[]) => match.some((href) => pathname === href || pathname.startsWith(`${href}/`));
-  const menu = useRef<HTMLDetailsElement>(null);
-
-  // Close the profile menu when the user navigates.
-  useEffect(() => {
-    if (menu.current) menu.current.open = false;
-  }, [pathname]);
-
   return (
     <header className="no-print sticky top-0 z-40 border-b border-line bg-surface">
       <div className="mx-auto flex h-[63px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-9">
@@ -59,23 +69,34 @@ export function AppNav({ firstName, unread }: { firstName: string; unread: numbe
             <Icon name="notification" size={20} />
             {unread > 0 && <span aria-hidden className="absolute top-2 right-2 size-2 rounded-full bg-accent-red ring-2 ring-surface" />}
           </Link>
-          <details ref={menu} className="relative">
-            <summary className="flex h-10 cursor-pointer list-none items-center gap-2 rounded-sm border border-line px-3 text-sm text-ink hover:bg-panel [&::-webkit-details-marker]:hidden">
-              <span aria-hidden className="flex size-[23px] items-center justify-center rounded-full bg-brand-500 text-[11px] font-semibold text-white">
-                {(firstName[0] ?? "?").toUpperCase()}
-              </span>
-              <span className="max-w-24 truncate">{firstName}</span>
-              <span className="sr-only">account menu</span>
-            </summary>
-            <div className="absolute right-0 mt-2 w-48 overflow-hidden rounded-sm border border-line bg-surface py-1 text-sm shadow-lg">
-              <Link href="/settings" className="block px-4 py-2 hover:bg-panel">Profile &amp; settings</Link>
-              <Link href="/verification" className="block px-4 py-2 hover:bg-panel">Verification</Link>
-              <Link href="/beneficiaries" className="block px-4 py-2 hover:bg-panel">Beneficiaries</Link>
-              <form action={signOut} className="border-t border-line">
-                <button className="block w-full cursor-pointer px-4 py-2 text-left hover:bg-panel">Sign out</button>
-              </form>
-            </div>
-          </details>
+          <ProfileMenu
+            firstName={firstName}
+            fullName={fullName}
+            subtitle={verified ? "Verified" : "Not verified yet"}
+            photo={photo}
+            profileHref="/settings"
+            signOutAction={signOut}
+          >
+            {account ? (
+              <>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs text-muted">Account Number:</p>
+                    <p className="mt-1 text-[26px] leading-9 tabular-nums">{account.accountNumber}</p>
+                  </div>
+                  <CopyButton value={`${account.accountName}\n${account.accountNumber}\n${account.bankName}`} label="Copy account details" iconOnly />
+                </div>
+                <dl className="mt-3 space-y-3 text-sm">
+                  <div><dt className="text-xs text-muted">Account Name:</dt><dd className="font-medium">{account.accountName}</dd></div>
+                  <div><dt className="text-xs text-muted">Bank Name:</dt><dd className="font-medium">{account.bankName}</dd></div>
+                </dl>
+              </>
+            ) : (
+              <p className="text-sm text-muted">
+                {verified ? "Your salary account is being set up. Its details will appear here." : "Your salary account number appears here once you are verified."}
+              </p>
+            )}
+          </ProfileMenu>
         </div>
       </div>
 

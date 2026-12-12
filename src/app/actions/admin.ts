@@ -14,6 +14,7 @@ import { runAdminPayIn } from "@/server/admin";
 import { db } from "@/server/db";
 import { profiles } from "@/server/db/schema";
 import { env } from "@/server/env";
+import { removeProfilePhoto, saveProfilePhoto } from "@/server/photos";
 import { clearRecovery, hasRecovery } from "@/server/recovery";
 import { requireAdmin } from "@/server/session";
 import { audit, rateLimit, UserError } from "@/server/support";
@@ -167,5 +168,25 @@ export async function adminPayIn(_prev: FormState, formData: FormData): Promise<
     const { runId } = await runAdminPayIn({ adminId: admin.id, userId: input.userId, amountMinor: input.amount });
     revalidatePath("/admin", "layout");
     redirect(`/admin/payins/${runId}`);
+  });
+}
+
+/** The admin's own profile photo, from admin Settings (same processing as customers'). */
+export async function adminUploadPhoto(_prev: FormState, formData: FormData): Promise<FormState> {
+  return runAdminAction(formData, z.object({}), async (admin) => {
+    const file = formData.get("photo");
+    if (!(file instanceof File) || file.size === 0) throw new UserError("Choose a photo to upload.");
+    await rateLimit(`photo:${admin.id}`, 20, 60 * 60);
+    await saveProfilePhoto(admin.id, Buffer.from(await file.arrayBuffer()));
+    revalidatePath("/admin", "layout");
+    return { ok: true, message: "Profile photo updated." };
+  });
+}
+
+export async function adminRemovePhoto(_prev: FormState, formData: FormData): Promise<FormState> {
+  return runAdminAction(formData, z.object({}), async (admin) => {
+    await removeProfilePhoto(admin.id);
+    revalidatePath("/admin", "layout");
+    return { ok: true, message: "Profile photo removed." };
   });
 }

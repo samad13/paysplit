@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef } from "react";
 import { adminSignOut } from "@/app/actions/admin";
+import { ProfileMenu } from "./profile-menu";
 import { Icon } from "./ui";
 
 const LINKS = [
@@ -15,14 +15,9 @@ const LINKS = [
 ];
 
 /** The admin console's top bar, laid out like the customer one (Figma: Admin Dashboard). */
-export function AdminNav({ firstName }: { firstName: string }) {
+export function AdminNav({ firstName, fullName, email, since, photo }: { firstName: string; fullName: string; email: string; since: string; photo: string | null }) {
   const pathname = usePathname();
   const isActive = (link: (typeof LINKS)[number]) => (link.exact ? pathname === link.href : pathname === link.href || pathname.startsWith(`${link.href}/`));
-  const menu = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    if (menu.current) menu.current.open = false;
-  }, [pathname]);
-
   const tab = (active: boolean, mobile = false) =>
     mobile
       ? `border-b-4 px-3 py-3 text-sm whitespace-nowrap ${active ? "border-brand-500 font-semibold" : "border-transparent"}`
@@ -49,21 +44,12 @@ export function AdminNav({ firstName }: { firstName: string }) {
           <Link href="/admin/users" className="flex size-10 shrink-0 items-center justify-center rounded-sm border border-line hover:bg-panel" aria-label="Search users">
             <Icon name="search" size={20} />
           </Link>
-          <details ref={menu} className="relative">
-            <summary className="flex h-10 cursor-pointer list-none items-center gap-2 rounded-sm border border-line px-3 text-sm text-ink hover:bg-panel [&::-webkit-details-marker]:hidden">
-              <span aria-hidden className="flex size-[23px] items-center justify-center rounded-full bg-ink text-[11px] font-semibold text-white">
-                {(firstName[0] ?? "?").toUpperCase()}
-              </span>
-              <span className="max-w-24 truncate">{firstName}</span>
-              <span className="sr-only">account menu</span>
-            </summary>
-            <div className="absolute right-0 mt-2 w-44 overflow-hidden rounded-sm border border-line bg-surface py-1 text-sm shadow-lg">
-              <Link href="/admin/settings" className="block px-4 py-2 hover:bg-panel">Settings</Link>
-              <form action={adminSignOut} className="border-t border-line">
-                <button className="block w-full cursor-pointer px-4 py-2 text-left hover:bg-panel">Sign out</button>
-              </form>
-            </div>
-          </details>
+          <ProfileMenu firstName={firstName} fullName={fullName} subtitle="Admin" photo={photo} profileHref="/admin/settings" signOutAction={adminSignOut}>
+            <dl className="space-y-3 text-sm">
+              <div><dt className="text-xs text-muted">Email:</dt><dd className="truncate font-medium">{email}</dd></div>
+              <div><dt className="text-xs text-muted">Admin since:</dt><dd className="font-medium">{since}</dd></div>
+            </dl>
+          </ProfileMenu>
         </div>
       </div>
 

@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { adminChangePassword, adminSignOut, saveAdminProfile } from "@/app/actions/admin";
+import { adminChangePassword, adminRemovePhoto, adminSignOut, adminUploadPhoto, saveAdminProfile } from "@/app/actions/admin";
 import { fullName } from "@/components/admin-ui";
+import { PhotoUpload } from "@/components/photo-upload";
+import { SignOutButton } from "@/components/sign-out";
 import { ActionForm, Field, FormMessage, PasswordField, SubmitButton } from "@/components/form";
-import { PageHeader } from "@/components/ui";
+import { Avatar, PageHeader } from "@/components/ui";
 import { formatDate } from "@/lib/dates";
+import { photoUrl } from "@/server/photos";
+import { getPasswordUpdatedAt } from "@/server/queries";
 import { requireAdmin } from "@/server/session";
 
 export const metadata: Metadata = { title: "Admin settings" };
@@ -21,15 +25,14 @@ function Group({ title, id, children }: { title: string; id: string; children: R
 /** FR-33: the admin's own name, phone and password. */
 export default async function AdminSettingsPage() {
   const admin = await requireAdmin();
+  const passwordUpdatedAt = await getPasswordUpdatedAt(admin);
   return (
     <>
       <PageHeader title="Setting" crumbs={[["Dashboard", "/admin"], ["Setting"]]} />
       <div className="grid gap-3 rounded-2xl border border-line bg-surface p-2 sm:p-3 lg:grid-cols-[minmax(0,20rem)_1fr]">
         <section aria-label="Your admin profile" className="self-start rounded-xl bg-linear-to-b from-brand-tint to-panel p-4">
           <div className="flex items-center gap-3 border-b border-line pb-4">
-            <span aria-hidden className="flex size-12 items-center justify-center rounded-full border-2 border-white bg-ink text-lg font-medium text-white shadow">
-              {(admin.firstName[0] ?? admin.email[0]).toUpperCase()}
-            </span>
+            <Avatar name={admin.firstName || admin.email} src={photoUrl(admin)} className="size-14 border-2 border-white text-lg shadow" initialClassName="bg-ink font-medium text-white" />
             <div className="min-w-0">
               <p className="truncate text-xl">{fullName(admin)}</p>
               <p className="text-xs text-muted">Admin</p>
@@ -39,9 +42,8 @@ export default async function AdminSettingsPage() {
             <div className="flex items-center justify-between gap-2"><dt className="text-muted">Account ID:</dt><dd className="truncate">{admin.email}</dd></div>
             <div className="flex items-center justify-between gap-2"><dt className="text-muted">Created:</dt><dd>{formatDate(admin.createdAt)}</dd></div>
           </dl>
-          <form action={adminSignOut}>
-            <button className="btn btn-outline mt-5 h-11 w-full">Sign Out</button>
-          </form>
+          <PhotoUpload hasPhoto={admin.photoUpdatedAt !== null} uploadAction={adminUploadPhoto} removeAction={adminRemovePhoto} />
+          <SignOutButton action={adminSignOut} className="btn btn-outline h-11 w-full">Sign Out</SignOutButton>
         </section>
 
         <div className="flex flex-col gap-3 rounded-xl border border-line bg-panel/40 p-2">
@@ -62,6 +64,7 @@ export default async function AdminSettingsPage() {
 
           <Group title="Security" id="security">
             <p className="text-sm">Password</p>
+            <p className="text-xs text-muted">Last updated {formatDate(passwordUpdatedAt)}</p>
             <p className="mb-4 text-xs text-muted">Use at least 8 characters with upper and lower case letters and a number.</p>
             <ActionForm action={adminChangePassword} className="space-y-4" resetOnSuccess>
               <PasswordField label="Current Password" name="currentPassword" autoComplete="current-password" placeholder="Enter current password" required />

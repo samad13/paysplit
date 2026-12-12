@@ -147,6 +147,11 @@ async function resolveAccountName(userId: string, input: { bankCode: string; acc
     return (await paymentProvider().resolveAccount(input)).accountName;
   } catch (error) {
     if (!(error instanceof ProviderError)) throw error;
+    if (error.httpStatus === 429 && /daily limit/i.test(error.message)) {
+      throw new UserError(
+        'Paystack test mode allows only 3 lookups a day at real banks, and today\'s are used up. Choose "Paystack Test Bank (test mode)" with account number 0000000000, or try a real bank tomorrow.',
+      );
+    }
     throw new UserError(
       error.kind === "rejected"
         ? "We could not find that account. Check the bank and account number."

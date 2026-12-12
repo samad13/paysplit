@@ -2,6 +2,7 @@ import { and, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, or, s
 import { todayInLagos } from "@/lib/dates";
 import { db } from "./db";
 import {
+  auditLogs,
   beneficiaries,
   collectionAccounts,
   kycVerifications,
@@ -184,6 +185,17 @@ export async function getNotifications(userId: string, limit = 50) {
   return db().select().from(notifications).where(eq(notifications.userId, userId)).orderBy(desc(notifications.createdAt)).limit(limit);
 }
 
+/** The newest notification the user has not read or dismissed yet. */
+export async function getLatestUnreadNotification(userId: string) {
+  const [row] = await db()
+    .select()
+    .from(notifications)
+    .where(and(eq(notifications.userId, userId), isNull(notifications.readAt)))
+    .orderBy(desc(notifications.createdAt))
+    .limit(1);
+  return row ?? null;
+}
+
 export async function getUnreadCount(userId: string) {
   const [row] = await db().select({ total: count() }).from(notifications).where(and(eq(notifications.userId, userId), isNull(notifications.readAt)));
   return row.total;
@@ -281,4 +293,18 @@ export async function getDashboard(userId: string) {
     month,
     counts,
   };
+}
+
+/**
+ * When the user's password last changed: the latest change in the audit log
+ * (a reset or a change in Settings), or the day the account was created.
+ */
+export async function getPasswordUpdatedAt(user: { id: string; createdAt: Date }): Promise<Date> {
+  const [row] = await db()
+    .select({ at: auditLogs.createdAt })
+    .from(auditLogs)
+    .where(and(eq(auditLogs.userId, user.id), inArray(auditLogs.action, ["auth.password_changed", "admin.password_changed"])))
+    .orderBy(desc(auditLogs.createdAt))
+    .limit(1);
+  return row?.at ?? user.createdAt;
 }

@@ -50,7 +50,8 @@ export class PaystackProvider implements PaymentProvider {
   }
 
   async listBanks() {
-    const banks = await this.call<{ name: string; code: string; active: boolean }[]>("GET", "/bank?country=nigeria&perPage=100");
+    // Paystack lists about 300 Nigerian banks; one page of 500 gets them all.
+    const banks = await this.call<{ name: string; code: string; active: boolean }[]>("GET", "/bank?country=nigeria&perPage=500");
     const seen = new Set<string>();
     return banks
       .filter((b) => b.active !== false && !seen.has(b.code) && seen.add(b.code))

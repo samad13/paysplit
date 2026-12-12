@@ -1,6 +1,6 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -10,8 +10,10 @@ import { returnPath, runAction } from "@/server/action";
 import { db } from "@/server/db";
 import { notifications, profiles } from "@/server/db/schema";
 import { provisionCollectionAccount, submitKyc } from "@/server/kyc";
+import { removeProfilePhoto, saveProfilePhoto } from "@/server/photos";
 import { SUPPORTED_COUNTRIES } from "@/server/providers";
-import { audit } from "@/server/support";
+import { requireUser } from "@/server/session";
+import { audit, rateLimit, UserError } from "@/server/support";
 
 const name = z.string().trim().min(1, "Required").max(80);
 /** Nigerian mobile numbers, accepted as 080..., 80... or +23480..., stored as +234XXXXXXXXXX. */
@@ -110,5 +112,51 @@ export async function markNotificationsRead(_prev: FormState, formData: FormData
   return runAction(formData, z.object({}), async (user) => {
     await db().update(notifications).set({ readAt: new Date() }).where(eq(notifications.userId, user.id));
     revalidatePath("/", "layout");
+  });
+}
+
+/** Marks one of the signed-in user's notifications read; returns its link, or null if it is not theirs. */
+async function readNotification(formData: FormData) {
+  const user = await requireUser();
+  const id = z.string().uuid().safeParse(formData.get("id"));
+  if (!id.success) return null;
+  const [row] = await db()
+    .update(notifications)
+    .set({ readAt: new Date() })
+    .where(and(eq(notifications.id, id.data), eq(notifications.userId, user.id)))
+    .returning({ link: notifications.link });
+  revalidatePath("/", "layout");
+  return row ?? null;
+}
+
+/** "View" on the dashboard card: mark it read, then open what it points to. */
+export async function openNotification(formData: FormData) {
+  const row = await readNotification(formData);
+  const link = row?.link;
+  const internal = link && link.startsWith("/") && !link.startsWith("//") && link !== "/dashboard";
+  redirect(internal ? link : "/notifications");
+}
+
+/** The close button on the dashboard card: mark it read and stay on the dashboard. */
+export async function dismissNotification(formData: FormData) {
+  await readNotification(formData);
+}
+
+export async function uploadProfilePhoto(_prev: FormState, formData: FormData): Promise<FormState> {
+  return runAction(formData, z.object({}), async (user) => {
+    const file = formData.get("photo");
+    if (!(file instanceof File) || file.size === 0) throw new UserError("Choose a photo to upload.");
+    await rateLimit(`photo:${user.id}`, 20, 60 * 60);
+    await saveProfilePhoto(user.id, Buffer.from(await file.arrayBuffer()));
+    revalidatePath("/", "layout");
+    return { ok: true, message: "Profile photo updated." };
+  });
+}
+
+export async function deleteProfilePhoto(_prev: FormState, formData: FormData): Promise<FormState> {
+  return runAction(formData, z.object({}), async (user) => {
+    await removeProfilePhoto(user.id);
+    revalidatePath("/", "layout");
+    return { ok: true, message: "Profile photo removed." };
   });
 }

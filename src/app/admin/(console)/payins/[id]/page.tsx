@@ -12,6 +12,9 @@ import { requireAdmin } from "@/server/session";
 
 export const metadata: Metadata = { title: "Pay-in run" };
 
+/** Transfer states whose money went back to the salary account. */
+const RETURNED = new Set(["failed", "reversed"]);
+
 const SKIP_TEXT: Record<string, string> = { insufficient_funds: "Not enough left after higher-priority rules", zero_amount: "Works out to ₦0" };
 
 /** FR-31/32: one admin test pay-in and the split it triggered, rule by rule. */
@@ -24,9 +27,23 @@ export default async function AdminRunPage({ params }: PageProps<"/admin/payins/
   const { run, user, admin } = data;
   const execution = run.executionId ? await getExecution(run.userId, run.executionId) : null;
 
+  // An allocation only leaves the salary account if its transfer succeeded or is
+  // still in flight. A failed or reversed transfer is returned to the salary
+  // account by the ledger, so it is not counted as moved.
   const allocated = execution?.items.filter((i) => i.outcome === "allocated") ?? [];
-  const sum = (type: "wallet" | "beneficiary") => allocated.filter((i) => i.destinationType === type).reduce((total, i) => total + i.allocatedMinor, 0);
-  const remainder = execution ? execution.salaryMinor - sum("wallet") - sum("beneficiary") : run.amountMinor;
+  const moved = allocated.filter((i) => !RETURNED.has(i.status));
+  const returned = allocated.filter((i) => RETURNED.has(i.status));
+  const ofType = (items: typeof allocated, type: "wallet" | "beneficiary") => items.filter((i) => i.destinationType === type);
+  const total = (items: typeof allocated) => items.reduce((sum, i) => sum + i.allocatedMinor, 0);
+  const inFlight = moved.filter((i) => i.status !== "success");
+  const remainder = run.amountMinor - total(moved);
+  const transferNote = (type: "wallet" | "beneficiary", noun: string) => {
+    const count = ofType(moved, type).length;
+    const parts = [`${count} ${count === 1 ? noun : `${noun}s`}`];
+    if (ofType(inFlight, type).length) parts.push(`${ofType(inFlight, type).length} in progress`);
+    if (ofType(returned, type).length) parts.push(`${ofType(returned, type).length} failed`);
+    return parts.join(", ");
+  };
 
   return (
     <>
@@ -49,9 +66,13 @@ export default async function AdminRunPage({ params }: PageProps<"/admin/payins/
 
       <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard title="Salary Sent" value={formatMoney(run.amountMinor, { trim: true })} footer={<span>to {fullName(user)}</span>} />
-        <MetricCard title="To Wallets" value={formatMoney(sum("wallet"), { trim: true })} footer={<span>{allocated.filter((i) => i.destinationType === "wallet").length} rules</span>} />
-        <MetricCard title="To Beneficiaries" value={formatMoney(sum("beneficiary"), { trim: true })} footer={<span>{allocated.filter((i) => i.destinationType === "beneficiary").length} transfers</span>} />
-        <MetricCard title="Left in Salary Account" value={formatMoney(remainder, { trim: true })} footer={<span>Never moved by a split</span>} />
+        <MetricCard title="To Wallets" value={formatMoney(total(ofType(moved, "wallet")), { trim: true })} footer={<span>{transferNote("wallet", "rule")}</span>} />
+        <MetricCard title="To Beneficiaries" value={formatMoney(total(ofType(moved, "beneficiary")), { trim: true })} footer={<span>{transferNote("beneficiary", "transfer")}</span>} />
+        <MetricCard
+          title="Left in Salary Account"
+          value={formatMoney(remainder, { trim: true })}
+          footer={<span>{returned.length ? `Includes ${formatMoney(total(returned), { trim: true })} returned from failed transfers` : "Not moved by this split"}</span>}
+        />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,24rem)_1fr]">
