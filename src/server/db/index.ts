@@ -10,12 +10,21 @@ export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 const globalForDb = globalThis as unknown as { __paysplitDb?: Db };
 
 /**
- * Lazily connect. `prepare: false` is required by Supabase's transaction
- * pooler, which is what a serverless host should connect through.
+ * Lazily connect through Supabase's session pooler (port 5432). Its transaction
+ * pooler (port 6543) stalled queries mid-flight, so it is not used. The session
+ * pooler allows 15 clients in all, so each process keeps very few connections
+ * (postgres.js pipelines parallel queries over them) and closes idle ones.
+ * `prepare: false` keeps the app working through either pooler.
  */
 export function db(): Db {
   if (!globalForDb.__paysplitDb) {
-    const client = postgres(env().DATABASE_URL, { prepare: false, max: 5 });
+    const client = postgres(env().DATABASE_URL, {
+      prepare: false,
+      max: process.env.VERCEL ? 2 : 3,
+      idle_timeout: 20,
+      max_lifetime: 60 * 5,
+      connect_timeout: 15,
+    });
     globalForDb.__paysplitDb = drizzle(client, { schema }) as unknown as Db;
   }
   return globalForDb.__paysplitDb;
