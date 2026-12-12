@@ -21,11 +21,14 @@ export async function proxy(request: NextRequest) {
       },
     },
   });
-  const { data } = await supabase.auth.getUser();
+  // getClaims checks the token's signature locally when the project uses asymmetric
+  // signing keys (no call to the auth server), and refreshes an expired session.
+  // Pages still verify the user with the auth server (server/session.ts).
+  const { data } = await supabase.auth.getClaims();
 
   const { pathname } = request.nextUrl;
   const isPublic = pathname === "/" || PUBLIC_PATHS.some((p) => pathname.startsWith(p));
-  if (!data.user && !isPublic) {
+  if (!data?.claims?.sub && !isPublic) {
     const url = request.nextUrl.clone();
     url.pathname = pathname === "/admin" || pathname.startsWith("/admin/") ? "/admin/login" : "/login";
     url.search = "";
