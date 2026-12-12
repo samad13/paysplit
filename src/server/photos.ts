@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import sharp from "sharp";
 import { db } from "./db";
 import { profilePhotos, profiles } from "./db/schema";
 import { audit, UserError } from "./support";
@@ -16,8 +17,6 @@ const PHOTO_SIZE = 256;
 export async function normalizePhoto(input: Buffer): Promise<Buffer> {
   if (input.length === 0) throw new UserError("Choose a photo to upload.");
   if (input.length > MAX_PHOTO_BYTES) throw new UserError("That photo is too large. Choose one under 5 MB.");
-  // Loaded here, not at the top, so serving a stored photo never depends on sharp.
-  const { default: sharp } = await import("sharp");
   try {
     return await sharp(input, { limitInputPixels: 40_000_000 })
       .rotate()

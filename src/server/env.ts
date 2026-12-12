@@ -32,24 +32,7 @@ export function env(): Env {
       const problems = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
       throw new Error(`Invalid environment configuration: ${problems}`);
     }
-    cached = { ...parsed.data, NEXT_PUBLIC_APP_URL: appUrl(parsed.data.NEXT_PUBLIC_APP_URL) };
+    cached = parsed.data;
   }
   return cached;
-}
-
-/**
- * The public address used in email links (sign-up, password reset,
- * notifications). On Vercel, a missing or localhost value would send every
- * user to their own computer, so the project's production domain is used
- * instead, with a warning to set NEXT_PUBLIC_APP_URL properly.
- */
-function appUrl(configured: string): string {
-  const onVercel = process.env.VERCEL === "1";
-  const production = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-  const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(configured);
-  if (onVercel && production && isLocal) {
-    console.warn(JSON.stringify({ level: "warn", event: "env.app_url_fallback", using: `https://${production}` }));
-    return `https://${production}`;
-  }
-  return configured.replace(/\/$/, "");
 }
