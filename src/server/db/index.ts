@@ -11,11 +11,18 @@ const globalForDb = globalThis as unknown as { __paysplitDb?: Db };
 
 /**
  * Lazily connect. `prepare: false` is required by Supabase's transaction
- * pooler, which is what a serverless host should connect through.
+ * pooler (port 6543), which is what a serverless host should connect through.
+ * Each Vercel instance keeps one connection, and idle connections are closed
+ * after 20 seconds so they don't pile up against the pooler's client limit.
  */
 export function db(): Db {
   if (!globalForDb.__paysplitDb) {
-    const client = postgres(env().DATABASE_URL, { prepare: false, max: 5 });
+    const client = postgres(env().DATABASE_URL, {
+      prepare: false,
+      max: process.env.VERCEL ? 1 : 5,
+      idle_timeout: 20,
+      connect_timeout: 15,
+    });
     globalForDb.__paysplitDb = drizzle(client, { schema }) as unknown as Db;
   }
   return globalForDb.__paysplitDb;
