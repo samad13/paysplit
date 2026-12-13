@@ -4,7 +4,7 @@ PaySplit routes a user's salary into savings wallets and transfers to other peop
 
 > Built for the Talent Nation Full Stack assessment. Every integration runs in test mode.
 
-- **Live URL:** _add after deploying_
+- **Live URL:** https://paysplit-smoky.vercel.app/
 - **Demo video:** _add link_
 - **Tool choices and reasoning:** [docs/TOOL_CHOICES.md](docs/TOOL_CHOICES.md)
 
