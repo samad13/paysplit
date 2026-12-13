@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -9,6 +9,7 @@ import type { FormState } from "@/lib/form";
 import { CURRENCY, MAX_AMOUNT_MINOR, parseAmountToMinor } from "@/lib/money";
 import { returnPath, runAction } from "@/server/action";
 import { listBanks } from "@/server/banks";
+import { removeBeneficiary } from "@/server/beneficiaries";
 import { db } from "@/server/db";
 import { beneficiaries, splitRules, transactions, wallets } from "@/server/db/schema";
 import { accountFor, balanceOf, lockUser, move } from "@/server/ledger";
@@ -214,24 +215,11 @@ export async function updateBeneficiary(_prev: FormState, formData: FormData): P
   });
 }
 
+/** Remove a beneficiary and its rule; past transfers stay in history (see server/beneficiaries.ts). */
 export async function archiveBeneficiary(_prev: FormState, formData: FormData): Promise<FormState> {
   return runAction(formData, z.object({ id }), async (user, input) => {
-    await db().transaction(async (tx) => {
-      await lockUser(tx, user.id);
-      const [beneficiary] = await tx
-        .select()
-        .from(beneficiaries)
-        .where(and(eq(beneficiaries.id, input.id), eq(beneficiaries.userId, user.id), isNull(beneficiaries.archivedAt)));
-      if (!beneficiary) throw new UserError("Beneficiary not found.");
-      const inFlight = await tx
-        .select({ id: transactions.id })
-        .from(transactions)
-        .where(and(eq(transactions.beneficiaryId, beneficiary.id), inArray(transactions.status, ["pending", "retrying"])));
-      if (inFlight.length > 0) throw new UserError("A transfer to this beneficiary is still in progress. Try again once it completes.");
-      await tx.update(beneficiaries).set({ archivedAt: new Date() }).where(eq(beneficiaries.id, beneficiary.id));
-      await tx.update(splitRules).set({ deletedAt: new Date(), status: "paused" }).where(and(eq(splitRules.beneficiaryId, beneficiary.id), isNull(splitRules.deletedAt)));
-      await audit(tx, { userId: user.id, action: "beneficiary.deleted", entityId: beneficiary.id });
-    });
+    await rateLimit(`beneficiary-remove:${user.id}`, 30, 3600);
+    await removeBeneficiary(db(), user.id, input.id);
     revalidatePath("/", "layout");
     redirect("/beneficiaries");
   });

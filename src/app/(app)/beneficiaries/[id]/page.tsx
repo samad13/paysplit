@@ -5,7 +5,7 @@ import { archiveBeneficiary, updateBeneficiary } from "@/app/actions/destination
 import { CopyButton, Reveal } from "@/components/client-bits";
 import { LinkedRuleCard } from "@/components/destinations";
 import { ActionButton, ActionForm, Field, FormMessage, SelectField, SubmitButton } from "@/components/form";
-import { ArrowLeftIcon, PencilIcon } from "@/components/icons";
+import { ArrowLeftIcon, PencilIcon, TrashIcon } from "@/components/icons";
 import { TransactionTable } from "@/components/transaction-table";
 import { EmptyState, MetricCard, Modal, ModalActions, PageHeader, Pagination, Panel, Section, Sheet } from "@/components/ui";
 import { BENEFICIARY_CATEGORIES, maskAccount } from "@/lib/constants";
@@ -52,9 +52,20 @@ export default async function BeneficiaryPage({ params, searchParams }: PageProp
             </Link>
             <h2 className="truncate text-base font-normal">{beneficiary.name}</h2>
           </div>
-          <Link href={`${base}?edit=1`} scroll={false} className="btn btn-secondary h-10 px-3 text-sm font-normal">
-            <PencilIcon size={16} /> Edit Beneficiary
-          </Link>
+          <div className="flex flex-wrap items-start gap-2">
+            <Link href={`${base}?edit=1`} scroll={false} className="btn btn-secondary h-10 px-3 text-sm font-normal">
+              <PencilIcon size={16} /> Edit Beneficiary
+            </Link>
+            <ActionButton
+              action={archiveBeneficiary}
+              fields={{ id: beneficiary.id }}
+              variant="danger"
+              small={false}
+              confirm={`Remove ${beneficiary.name}?${beneficiary.rule ? " Their split rule will be removed too, so they won't be paid from future salaries." : ""} Past transfers stay in your history.`}
+            >
+              <TrashIcon size={16} /> Remove Beneficiary
+            </ActionButton>
+          </div>
         </div>
 
         <div className="grid gap-4 lg:grid-cols-[minmax(0,22rem)_1fr]">
@@ -123,12 +134,6 @@ export default async function BeneficiaryPage({ params, searchParams }: PageProp
               <SubmitButton>Save changes</SubmitButton>
             </ModalActions>
           </ActionForm>
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-sm bg-bad-bg px-4 py-3">
-            <p className="text-xs text-[#7d2f2f]">Removing a beneficiary also removes their rule. Past transfers stay in your history.</p>
-            <ActionButton action={archiveBeneficiary} fields={{ id: beneficiary.id }} variant="danger" confirm={`Remove ${beneficiary.name} and their rule?`}>
-              Remove
-            </ActionButton>
-          </div>
         </Modal>
       )}
     </>
