@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { adminChangePassword, adminRemovePhoto, adminSignOut, adminUploadPhoto, saveAdminProfile } from "@/app/actions/admin";
+import { adminChangePassword, adminRemovePhoto, adminSendTestEmail, adminSignOut, adminUploadPhoto, saveAdminProfile } from "@/app/actions/admin";
 import { fullName } from "@/components/admin-ui";
 import { PhotoUpload } from "@/components/photo-upload";
 import { SignOutButton } from "@/components/sign-out";
@@ -22,7 +22,7 @@ function Group({ title, id, children }: { title: string; id: string; children: R
   );
 }
 
-/** FR-33: the admin's own name, phone and password. */
+/** FR-33: the admin's own name, phone and password, plus an email delivery check. */
 export default async function AdminSettingsPage() {
   const admin = await requireAdmin();
   const passwordUpdatedAt = await getPasswordUpdatedAt(admin);
@@ -74,6 +74,17 @@ export default async function AdminSettingsPage() {
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 <SubmitButton variant="outline" className="h-10">Change password</SubmitButton>
+                <FormMessage />
+              </div>
+            </ActionForm>
+          </Group>
+
+          <Group title="Email delivery" id="email">
+            <p className="mb-4 text-xs text-muted">Send a test message through PaySplit&apos;s email settings (SMTP). If it fails, you&apos;ll see the mail server&apos;s exact error.</p>
+            <ActionForm action={adminSendTestEmail} className="space-y-4">
+              <Field label="Send to" name="to" type="email" defaultValue={admin.email} autoComplete="email" placeholder="name@example.com" required />
+              <div className="flex flex-wrap items-center gap-3">
+                <SubmitButton variant="outline" className="h-10">Send test email</SubmitButton>
                 <FormMessage />
               </div>
             </ActionForm>

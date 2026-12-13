@@ -3,6 +3,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { setDb, type Db } from "@/server/db";
+import { setMailTransport } from "@/server/email";
 import * as schema from "@/server/db/schema";
 import { setProviders } from "@/server/providers";
 import { PaystackProvider } from "@/server/providers/paystack";
@@ -19,7 +20,33 @@ Object.assign(process.env, {
   DOJAH_SECRET_KEY: "secret",
   CRON_SECRET: "a-long-enough-cron-secret",
   ALLOW_SIMULATED_PAYIN: "true",
+  SMTP_HOST: "smtp.test.invalid",
+  SMTP_PORT: "465",
+  SMTP_USER: "emailapikey",
+  SMTP_PASS: "smtp-password-for-tests",
+  EMAIL_FROM: "PaySplit <paysplit@talentnation.ai>",
 });
+
+/**
+ * Stand-in for the SMTP transport: records every message instead of sending
+ * it, or fails like a mail server would. Installed for every test file, so no
+ * test can reach a real mail server.
+ */
+export class FakeMailer {
+  readonly sent: { from: string; to: string; subject: string; text: string; html: string; replyTo?: string }[] = [];
+  failWith: Error | null = null;
+  async sendMail(message: Record<string, unknown>) {
+    if (this.failWith) throw this.failWith;
+    this.sent.push(message as FakeMailer["sent"][number]);
+    return { messageId: `<${this.sent.length}@test>` };
+  }
+}
+export function installFakeMailer(): FakeMailer {
+  const mailer = new FakeMailer();
+  setMailTransport(mailer);
+  return mailer;
+}
+installFakeMailer();
 
 /** A real Postgres (in-process), with the real migrations applied. */
 export async function createTestDb(): Promise<Db> {

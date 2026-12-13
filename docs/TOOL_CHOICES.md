@@ -14,7 +14,7 @@ What I used to build PaySplit and why. Everything here is on a free tier and nee
 | Authentication | Supabase Auth | Real provider for sign-up, email verification, sessions and password reset |
 | KYC | Dojah (sandbox) | BVN/NIN with selfie match and liveness, for Nigerian users |
 | Payments | Paystack (test mode) | Dedicated virtual accounts, account resolution, transfers and signed webhooks in one sandbox |
-| Email | Resend | Simple HTTP API, free tier |
+| Email | ZeptoMail over SMTP (nodemailer) | Delivers to every user from a verified domain; the same SMTP settings serve Supabase Auth's emails |
 | Hosting + scheduler | Vercel + Vercel Cron | Free, first-class Next.js support, cron included |
 | Validation | Zod | One schema validates input and gives the handler its types |
 | Tests | Vitest + PGlite | Runs the real migrations in an in-process Postgres, so tests need no accounts |
@@ -52,8 +52,17 @@ Paystack's test mode covers every payment need in one place: a dedicated virtual
 
 *Considered:* Flutterwave (comparable; I found Paystack's test tooling and webhook behaviour better documented); Mono/Okra (bank linking, which the PRD puts out of scope for v1).
 
-### Resend
-A single HTTP call sends an email; I use `fetch` and no SDK. Notifications are written to the database first with a de-duplication key, then emailed, so a repeated provider event cannot send the same email twice, and an email failure can never roll back a money movement.
+### ZeptoMail over SMTP (moved from Resend)
+I started with Resend: one HTTP call per email and a generous free tier. But without a verified domain, Resend's shared test sender (`onboarding@resend.dev`) only delivers to the address that owns the Resend account. In practice only I received PaySplit's emails, which breaks the brief's requirement that users are notified by email.
+
+ZeptoMail is a transactional email service with a domain (`talentnation.ai`) already verified, so mail reaches any recipient. I connect over plain SMTP with nodemailer rather than a vendor SDK, which has two benefits:
+
+- The same host, port, username and password also go into Supabase's custom SMTP settings, so sign-up verification and password-reset emails reach every user too, from the same sender, without Supabase's built-in rate limit.
+- SMTP is a standard, so moving to another provider later is a change of environment variables, not code.
+
+What did not change: notifications are written to the database first with a de-duplication key, then emailed, so a repeated provider event cannot send the same email twice. Every send is awaited, so Vercel does not stop the function before the message is handed over. A failed send is logged (recipient masked, no password or message body) and can never fail or roll back a money movement. An admin can send a test email from the console to see the SMTP server's exact answer.
+
+*Considered:* verifying a domain in Resend (would also work, but the domain is already verified in ZeptoMail, and Supabase's emails would still need SMTP credentials set up separately); Supabase's built-in sender only (rate limited to a few emails an hour, auth emails only).
 
 ### Vercel and Vercel Cron
 Free hosting built for Next.js, with preview deployments and encrypted environment variables. Vercel Cron triggers the daily reconciliation job. The free tier limits cron to once a day, which is why the split is driven by the pay-in webhook and the cron job is a safety net, not the trigger.

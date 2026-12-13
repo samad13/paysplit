@@ -19,7 +19,7 @@ PaySplit routes a user's salary into savings wallets and transfers to other peop
 | Split rules | Fixed amount or percentage, one rule per destination, priority 1 to 10, draft / active / paused. A rule becomes active only after the user confirms a review summary (name, destination, category, method, value, priority, and what it would take from the expected salary). |
 | Execution | Automatic on pay-in, manual "Run now" with a preview, and a daily catch-up job. One execution per salary payment, guaranteed by the database. |
 | Records | Double-entry ledger, transaction history with search, filters and pagination, per-transaction detail, receipts, CSV and printable (PDF) statements, JSON data export. |
-| Notifications | In-app and email (Resend): welcome, salary received, split result, receipt per transfer, failed transfer, KYC result, salary reminder, monthly split summary, security alerts. |
+| Notifications | In-app and email (SMTP through ZeptoMail, delivered to every user): welcome, salary received, split result, receipt per transfer, failed transfer, KYC result, salary reminder, monthly split summary, security alerts. |
 | Admin console (`/admin`) | Separate sign-in. Overview (total, verified and unverified users, total confirmed salary), user list with search and verification filter, read-only user detail, platform-wide salary payments with filters, test salary pay-ins with a projected split before confirming, run history with the split breakdown, and admin settings. |
 
 ## How the money is kept correct
@@ -83,10 +83,10 @@ tests/            engine, money flow and read-model tests
 
 Requires Node 20.9+. You need four free accounts; none needs a card.
 
-1. **Supabase** — create a project. Copy the project URL and anon key (Settings → API) and the *transaction pooler* connection string (Settings → Database). Under Authentication → URL Configuration set the Site URL to `http://localhost:3000` and add `http://localhost:3000/auth/confirm` as a redirect URL. Keep "Confirm email" on.
+1. **Supabase** — create a project. Copy the project URL and anon key (Settings → API) and the *session pooler* connection string, port 5432 (Settings → Database). Under Authentication → URL Configuration set the Site URL to `http://localhost:3000` and add `http://localhost:3000/auth/confirm` as a redirect URL. Keep "Confirm email" on.
 2. **Paystack** — create an account and stay in **test mode**. Copy the test secret key. In Settings → Preferences turn **off** "Confirm transfers before sending" (OTP), or API transfers will wait forever. Set the webhook URL to `https://<your-host>/api/webhooks/paystack`.
 3. **Dojah** — create a sandbox app; copy the App ID and secret key.
-4. **Resend** — create an API key. (Optional locally; without it emails are skipped and logged.) Set `SUPPORT_EMAIL` to the address that should receive the public Contact page's messages; without it the form says it cannot send.
+4. **ZeptoMail** (email) — see [Email setup](#email-setup) below. Optional locally; without it emails are skipped and logged. Set `SUPPORT_EMAIL` to the address that should receive the public Contact page's messages; without it the form says it cannot send.
 
 ```bash
 npm install
@@ -96,7 +96,7 @@ npm run dev                  # http://localhost:3000
 ```
 
 ```bash
-npm test            # 49 tests, no accounts needed (in-process Postgres + fake provider)
+npm test            # 75 tests, no accounts needed (in-process Postgres, fake payment provider and mail transport)
 npm run typecheck
 npm run lint
 ```
@@ -152,8 +152,47 @@ These PRD items are deliberately not built:
 - **Receipt share button.** Receipts can be printed or saved as PDF, but there is no share action.
 - **"Re-verification required" status.** There is no flow that sends a verified user back through KYC.
 
+## Email setup
+
+PaySplit sends two kinds of email, and both go through the same ZeptoMail account, so every user receives them:
+
+- **App notifications** (welcome, KYC result, salary received, receipt per payout, failed transfer, split result, monthly summary, security alerts) are sent by the app over SMTP with [nodemailer](https://nodemailer.com).
+- **Account emails** (verify your email, reset your password) are sent by Supabase Auth, through the custom SMTP settings below.
+
+### 1. ZeptoMail
+
+In ZeptoMail, verify the sending domain (`talentnation.ai`) and create a Mail Agent. Its SMTP settings give the password (the Send Mail token). Then set:
+
+| Variable | Value |
+| --- | --- |
+| `SMTP_HOST` | `smtp.zeptomail.com` |
+| `SMTP_PORT` | `465` (SSL). Use `587` for STARTTLS. |
+| `SMTP_USER` | `emailapikey` (literally this) |
+| `SMTP_PASS` | The Mail Agent's SMTP password |
+| `EMAIL_FROM` | e.g. `PaySplit <paysplit@talentnation.ai>`. Must be on `@talentnation.ai`; the app logs a warning at startup if it isn't. |
+| `SUPPORT_EMAIL` | Where Contact page messages go |
+
+Set them in `.env.local` and in Vercel (Settings → Environment Variables), then redeploy. To check: sign in to the admin console, open **Setting → Email delivery** and send a test email. It shows the SMTP server's exact error if it fails, and is recorded in the audit log.
+
+Without the SMTP settings, the app keeps working: emails are skipped and logged, and notifications still appear in the app. A failed send is logged with the recipient masked and never affects a split, a transfer or a webhook.
+
+### 2. Supabase custom SMTP
+
+In Supabase → **Authentication → Emails → SMTP Settings**, turn on **Enable Custom SMTP** and enter the same values:
+
+| Supabase field | Value |
+| --- | --- |
+| Sender email | The address in `EMAIL_FROM`, e.g. `paysplit@talentnation.ai` |
+| Sender name | `PaySplit` |
+| Host | `smtp.zeptomail.com` |
+| Port number | `465` (or `587`) |
+| Username | `emailapikey` |
+| Password | The same SMTP password as `SMTP_PASS` |
+| Minimum interval between emails | Supabase's default is fine |
+
+Then, under **Authentication → Rate Limits**, raise "Rate limit for sending emails" (custom SMTP lifts the built-in limit of a few emails an hour).
+
 ## Known limits
 
-- Supabase's built-in email sender is heavily rate limited. For more than a few sign-ups an hour, configure custom SMTP in Supabase (Resend provides SMTP credentials).
-- Resend's shared `onboarding@resend.dev` sender only delivers to the address that owns the Resend account until a domain is verified.
+- Until custom SMTP is set in Supabase (see [Email setup](#email-setup)), sign-up and password-reset emails come from Supabase's built-in sender, which is heavily rate limited.
 - Vercel's free plan runs cron once a day, so a transfer left pending by a provider outage is reconciled within a day (webhooks normally settle it in seconds).

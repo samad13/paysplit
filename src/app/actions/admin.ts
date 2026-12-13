@@ -13,6 +13,7 @@ import { runAdminAction } from "@/server/action";
 import { runAdminPayIn } from "@/server/admin";
 import { db } from "@/server/db";
 import { profiles } from "@/server/db/schema";
+import { maskEmail, sendTestEmail } from "@/server/email";
 import { env } from "@/server/env";
 import { removeProfilePhoto, saveProfilePhoto } from "@/server/photos";
 import { clearRecovery, hasRecovery } from "@/server/recovery";
@@ -188,5 +189,24 @@ export async function adminRemovePhoto(_prev: FormState, formData: FormData): Pr
     await removeProfilePhoto(admin.id);
     revalidatePath("/admin", "layout");
     return { ok: true, message: "Profile photo removed." };
+  });
+}
+
+/**
+ * Admin settings: send a test email to any address, to check the SMTP setup.
+ * Shows the SMTP server's exact error when it fails. Audited either way.
+ */
+export async function adminSendTestEmail(_prev: FormState, formData: FormData): Promise<FormState> {
+  return runAdminAction(formData, z.object({ to: email }), async (admin, input) => {
+    await rateLimit(`test-email:${admin.id}`, 10, 60 * 60);
+    const result = await sendTestEmail(input.to, admin.email);
+    await audit(db(), {
+      userId: admin.id,
+      action: "admin.test_email",
+      metadata: { to: maskEmail(input.to), ok: result.ok, ...(result.ok ? {} : { error: result.skipped ? result.reason : result.error }) },
+    });
+    if (result.ok) return { ok: true, message: `Test email sent to ${input.to}. Check that inbox (and its spam folder).` };
+    if (result.skipped) return { error: `Email is not configured: ${result.reason}. Set it in the environment variables, then redeploy.` };
+    return { error: `The SMTP server refused the email: ${result.error}` };
   });
 }

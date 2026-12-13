@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "./db";
 import { notifications, profiles } from "./db/schema";
+import { escapeHtml, sendMail } from "./email";
 import { env } from "./env";
 import { log } from "./support";
 
@@ -46,7 +47,7 @@ export async function notify(input: NotificationInput): Promise<boolean> {
       .from(profiles)
       .where(eq(profiles.id, input.userId));
     if (user && (user.notifyEmail || input.mandatory)) {
-      await sendEmail({ to: user.email, subject: input.title, firstName: user.firstName, body: input.body, link: input.link });
+      await sendEmail({ to: user.email, subject: input.title, firstName: user.firstName, body: input.body, link: input.link, type: input.type });
     }
     return true;
   } catch (error) {
@@ -67,12 +68,9 @@ export function sendWelcome(userId: string) {
   });
 }
 
-async function sendEmail(mail: { to: string; subject: string; firstName: string; body: string; link?: string }) {
-  const { RESEND_API_KEY, EMAIL_FROM, NEXT_PUBLIC_APP_URL } = env();
-  if (!RESEND_API_KEY) {
-    log("warn", "email.skipped", { reason: "RESEND_API_KEY not set" });
-    return;
-  }
+/** The notification email. Same content as before; only the transport changed (SMTP, see server/email.ts). */
+async function sendEmail(mail: { to: string; subject: string; firstName: string; body: string; link?: string; type: string }) {
+  const { NEXT_PUBLIC_APP_URL } = env();
   const url = mail.link ? `${NEXT_PUBLIC_APP_URL}${mail.link}` : NEXT_PUBLIC_APP_URL;
   const html = `
     <div style="font-family:system-ui,Segoe UI,sans-serif;max-width:480px;margin:auto;color:#0f172a">
@@ -81,25 +79,18 @@ async function sendEmail(mail: { to: string; subject: string; firstName: string;
       <p>${escapeHtml(mail.body)}</p>
       <p><a href="${url}" style="display:inline-block;background:#0b5d4b;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open PaySplit</a></p>
     </div>`;
-
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: EMAIL_FROM, to: [mail.to], subject: mail.subject, html, text: `${mail.body}\n\n${url}` }),
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!response.ok) log("warn", "email.failed", { status: response.status });
+  await sendMail({ to: mail.to, subject: mail.subject, html, text: `${mail.body}\n\n${url}` }, `notification:${mail.type}`);
 }
 
 /**
  * A message from the public contact form, emailed to SUPPORT_EMAIL with the
- * sender as reply-to. Returns false when email is not configured or Resend
- * refuses, so the form can say so instead of pretending it was sent.
+ * sender as reply-to. Returns false when email is not configured or the send
+ * fails, so the form can say so instead of pretending it was sent.
  */
 export async function sendContactMessage(message: { name: string; email: string; body: string }): Promise<boolean> {
-  const { RESEND_API_KEY, EMAIL_FROM, SUPPORT_EMAIL } = env();
-  if (!RESEND_API_KEY || !SUPPORT_EMAIL) {
-    log("warn", "contact.unavailable", { reason: !RESEND_API_KEY ? "RESEND_API_KEY not set" : "SUPPORT_EMAIL not set" });
+  const { SUPPORT_EMAIL } = env();
+  if (!SUPPORT_EMAIL) {
+    log("warn", "contact.unavailable", { reason: "SUPPORT_EMAIL not set" });
     return false;
   }
   const html = `
@@ -108,23 +99,15 @@ export async function sendContactMessage(message: { name: string; email: string;
       <p><strong>From:</strong> ${escapeHtml(message.name)} &lt;${escapeHtml(message.email)}&gt;</p>
       <p style="white-space:pre-wrap">${escapeHtml(message.body)}</p>
     </div>`;
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from: EMAIL_FROM,
-      to: [SUPPORT_EMAIL],
-      reply_to: message.email,
+  const result = await sendMail(
+    {
+      to: SUPPORT_EMAIL,
+      replyTo: message.email,
       subject: `Contact form: ${message.name}`.slice(0, 120),
       html,
       text: `From: ${message.name} <${message.email}>\n\n${message.body}`,
-    }),
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!response.ok) log("warn", "contact.failed", { status: response.status });
-  return response.ok;
-}
-
-function escapeHtml(value: string) {
-  return value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+    },
+    "contact",
+  );
+  return result.ok;
 }
