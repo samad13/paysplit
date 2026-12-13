@@ -11,7 +11,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file=.env.local scripts/migrate.ts",
-    "admin:create": "tsx --env-file=.env.local scripts/create-admin.ts"
+    "admin:create": "tsx --env-file=.env.local scripts/create-admin.ts",
+    "paystack:disable-otp": "tsx --env-file=.env.local scripts/paystack-disable-otp.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
