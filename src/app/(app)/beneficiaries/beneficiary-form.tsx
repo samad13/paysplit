@@ -7,12 +7,13 @@ import { CheckIcon } from "@/components/icons";
 import { BENEFICIARY_CATEGORIES } from "@/lib/constants";
 import { initialFormState } from "@/lib/form";
 
-type Lookup = { state: "idle" } | { state: "checking" } | { state: "found"; accountName: string } | { state: "error"; message: string };
+type Lookup = { state: "idle" } | { state: "checking" } | { state: "found"; accountName: string; receipt: string } | { state: "error"; message: string };
 
 /**
  * "Add Recipient/Beneficiary": pick the bank, type the 10-digit number and the
- * account holder's name appears under it. The server resolves the account
- * again on save, so the name shown here is never trusted.
+ * account holder's name appears under it. Saving sends back the server-signed
+ * receipt of that lookup (not the name), so the name shown here is never trusted
+ * and the bank is not asked twice.
  */
 export function BeneficiaryForm({
   banks,
@@ -50,8 +51,8 @@ export function BeneficiaryForm({
       (result) => {
         if (request !== latest.current) return;
         if (result.ok && result.data) {
-          const accountName = (result.data as { accountName: string }).accountName;
-          setLookup({ state: "found", accountName });
+          const { accountName, receipt } = result.data as { accountName: string; receipt: string };
+          setLookup({ state: "found", accountName, receipt });
           if (!nameEdited.current) setName(accountName);
         } else {
           setLookup({ state: "error", message: result.error ?? result.fieldErrors?.accountNumber ?? "We could not check that account." });
@@ -66,6 +67,7 @@ export function BeneficiaryForm({
   return (
     <ActionForm action={createBeneficiary} className="space-y-4">
       {returnTo && <input type="hidden" name="returnTo" value={returnTo} />}
+      {lookup.state === "found" && <input type="hidden" name="lookupReceipt" value={lookup.receipt} />}
       <SelectField label="Bank Name *" name="bankCode" value={bankCode} onChange={(e) => {
           setBankCode(e.target.value);
           check(e.target.value, accountNumber);

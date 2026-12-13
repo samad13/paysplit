@@ -13,6 +13,7 @@ import { removeBeneficiary } from "@/server/beneficiaries";
 import { db } from "@/server/db";
 import { beneficiaries, splitRules, transactions, wallets } from "@/server/db/schema";
 import { accountFor, balanceOf, lockUser, move } from "@/server/ledger";
+import { issueLookupReceipt, readLookupReceipt } from "@/server/lookup-receipt";
 import { paymentProvider, ProviderError } from "@/server/providers";
 import { audit, newReference, rateLimit, UserError } from "@/server/support";
 
@@ -165,7 +166,8 @@ async function resolveAccountName(userId: string, input: { bankCode: string; acc
 export async function lookupAccount(_prev: FormState, formData: FormData): Promise<FormState> {
   return runAction(formData, z.object(bankDetails), async (user, input) => {
     const accountName = await resolveAccountName(user.id, input);
-    return { ok: true, data: { accountName, ...input } };
+    const receipt = issueLookupReceipt({ userId: user.id, ...input, accountName });
+    return { ok: true, data: { accountName, ...input, receipt } };
   });
 }
 
@@ -178,8 +180,12 @@ export async function createBeneficiary(_prev: FormState, formData: FormData): P
     intent,
   });
   return runAction(formData, schema, async (user, input) => {
-    // Never trust an account name from the browser: resolve it again here.
-    const accountName = await resolveAccountName(user.id, input);
+    // Never trust an account name from the browser. The name comes from the
+    // server-signed receipt of the lookup just made; without a valid one
+    // (altered, expired, other account), the account is resolved again here.
+    const accountName =
+      readLookupReceipt(formData.get("lookupReceipt"), { userId: user.id, bankCode: input.bankCode, accountNumber: input.accountNumber }) ??
+      (await resolveAccountName(user.id, input));
     const bank = (await listBanks()).find((b) => b.code === input.bankCode);
     if (!bank) throw new UserError("Choose a bank from the list.");
 
